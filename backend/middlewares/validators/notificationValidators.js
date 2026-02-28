@@ -10,12 +10,13 @@ import {
   paginationValidators,
 } from "./shared.js";
 
-const ensureNotificationExists = async (value) => {
+const ensureNotificationExists = async (value, { req }) => {
   const notification = await Notification.findById(value).withDeleted();
   if (!notification) {
     throw new Error("Notification not found");
   }
 
+  req.authorizationTarget = notification;
   return true;
 };
 

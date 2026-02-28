@@ -1,10 +1,10 @@
 /**
  * @file Public route guard layout.
  */
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useDispatch } from "react-redux";
-import { PublicLayout } from "../components/layout";
+import { PublicLayout } from "../components/layouts";
 import { MuiLoading } from "../components/reusable";
 import { useAuth } from "../hooks";
 import { setSessionChecked } from "../redux/features";
@@ -34,25 +34,15 @@ const PUBLIC_PATHS = new Set([
 const PublicRouteLayout = () => {
   const dispatch = useDispatch();
   const location = useLocation();
-  const { isAuthenticated, sessionChecked, refreshSession } = useAuth();
-  const refreshAttemptedRef = useRef(false);
+  const { isAuthenticated, sessionChecked } = useAuth();
 
   useEffect(() => {
-    if (isAuthenticated) {
-      refreshAttemptedRef.current = false;
-      return;
+    // Public routes should not refresh tokens; treat the session as checked so
+    // pages like /login render immediately. Protected routes own refresh behavior.
+    if (!sessionChecked) {
+      dispatch(setSessionChecked(true));
     }
-
-    if (refreshAttemptedRef.current) {
-      return;
-    }
-
-    refreshAttemptedRef.current = true;
-    if (sessionChecked) {
-      dispatch(setSessionChecked(false));
-    }
-    refreshSession().catch(() => undefined);
-  }, [dispatch, isAuthenticated, refreshSession, sessionChecked]);
+  }, [dispatch, sessionChecked]);
 
   useEffect(() => {
     if (!sessionChecked || !isAuthenticated || location.pathname !== LANDING_PATH) {

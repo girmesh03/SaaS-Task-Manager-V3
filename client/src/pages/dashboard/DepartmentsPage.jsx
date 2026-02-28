@@ -13,7 +13,7 @@ import {
   DepartmentsToolbar,
 } from "../../components/department";
 import { createDepartmentsColumns } from "../../components/columns";
-import { useAuthorization, useTimezone } from "../../hooks";
+import { useAuthorization, useResponsive, useTimezone } from "../../hooks";
 import {
   selectResourceViewState,
   setResourceViewState,
@@ -39,7 +39,6 @@ import {
 } from "../../utils/helpers";
 
 const RESOURCE_KEY = "departments";
-const TOOLBAR_DEPARTMENT_LIMIT = 8;
 const DEFAULT_FILTERS = {
   departmentId: "",
   status: "",
@@ -48,7 +47,6 @@ const DEFAULT_FILTERS = {
   memberCountMax: "",
   createdFrom: "",
   createdTo: "",
-  organizationId: "",
 };
 
 const STATUS_OPTIONS = Object.values(DEPARTMENT_STATUS).map((value) => ({
@@ -103,12 +101,8 @@ const DepartmentsPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { can, user: authUser } = useAuthorization();
+  const { isMobile } = useResponsive();
   const { formatDateTime } = useTimezone();
-  const [toolbarDepartmentPage, setToolbarDepartmentPage] = useState(
-    PAGINATION_DEFAULTS.PAGE
-  );
-  const [isToolbarDepartmentFilterOpen, setIsToolbarDepartmentFilterOpen] =
-    useState(false);
   const viewState = useSelector(selectResourceViewState(RESOURCE_KEY));
   const page = viewState.page || PAGINATION_DEFAULTS.PAGE;
   const limit = viewState.limit || PAGINATION_DEFAULTS.LIMIT;
@@ -136,19 +130,6 @@ const DepartmentsPage = () => {
 
     return can("Department", "read", { target: crossDepartmentTarget });
   }, [authUser, can, crossDepartmentTarget]);
-  const canFilterByOrganization = useMemo(() => {
-    if (!authUser) {
-      return false;
-    }
-
-    return can("Department", "read", {
-      target: {
-        organization: "__cross_organization__",
-        department: authUser.department,
-      },
-    });
-  }, [authUser, can]);
-
   const applyViewState = useCallback(
     (changes) => {
       dispatch(
@@ -179,9 +160,6 @@ const DepartmentsPage = () => {
         : {}),
       ...(filters.createdFrom ? { createdFrom: filters.createdFrom } : {}),
       ...(filters.createdTo ? { createdTo: filters.createdTo } : {}),
-      ...(filters.organizationId
-        ? { organizationId: filters.organizationId }
-        : {}),
     }),
     [
       filters.createdFrom,
@@ -190,7 +168,6 @@ const DepartmentsPage = () => {
       filters.managerId,
       filters.memberCountMax,
       filters.memberCountMin,
-      filters.organizationId,
       filters.status,
       includeDeleted,
       limit,
@@ -205,21 +182,6 @@ const DepartmentsPage = () => {
     isFetching: isDepartmentsFetching,
     error: departmentsError,
   } = useGetDepartmentsQuery(queryArgs);
-  const {
-    data: toolbarDepartmentsResponse,
-    isFetching: isToolbarDepartmentsFetching,
-  } = useGetDepartmentsQuery(
-    {
-      page: toolbarDepartmentPage,
-      limit: TOOLBAR_DEPARTMENT_LIMIT,
-      includeDeleted: false,
-      sortBy: "name",
-      sortOrder: "asc",
-    },
-    {
-      skip: !canUseDepartmentSwitcher || !isToolbarDepartmentFilterOpen,
-    }
-  );
   const { data: usersResponse } = useGetUsersQuery({
     page: 1,
     limit: 100,
@@ -262,18 +224,6 @@ const DepartmentsPage = () => {
       value: item.id,
     }));
   }, [departmentsResponse?.data?.departments]);
-  const toolbarDepartmentOptions = useMemo(() => {
-    const records = toolbarDepartmentsResponse?.data?.departments || [];
-    return records.map((item) => ({
-      name: capitalizeFirstCharacter(item.name),
-      value: item.id,
-    }));
-  }, [toolbarDepartmentsResponse?.data?.departments]);
-  const toolbarDepartmentPagination =
-    toolbarDepartmentsResponse?.data?.pagination || {};
-  const currentDepartmentName = capitalizeFirstCharacter(
-    authUser?.departmentName || authUser?.department?.name || "Department"
-  );
 
   const listForm = useForm({
     defaultValues: {
@@ -423,7 +373,8 @@ const DepartmentsPage = () => {
     deleteState.isLoading ||
     restoreState.isLoading;
   const resolvedViewMode = viewState.viewMode || VIEW_MODE.GRID;
-  const isGridView = resolvedViewMode === VIEW_MODE.GRID;
+  const effectiveViewMode = isMobile ? VIEW_MODE.LIST : resolvedViewMode;
+  const isGridView = effectiveViewMode === VIEW_MODE.GRID;
   const gridPaginationModel = useMemo(
     () => ({
       page: Math.max((currentPage || PAGINATION_DEFAULTS.PAGE) - 1, 0),
@@ -457,43 +408,16 @@ const DepartmentsPage = () => {
   const toolbarProps = useMemo(
     () => ({
       onFilterClick: () => setFilterDialogOpen(true),
-      departmentFilterEnabled: canUseDepartmentSwitcher,
-      departmentFilterValue: filters.departmentId || "",
-      departmentFilterOptions: toolbarDepartmentOptions,
-      departmentFilterInitialValue: currentDepartmentName,
-      departmentFilterLoading: isToolbarDepartmentsFetching,
-      departmentFilterPage:
-        toolbarDepartmentPagination.page || toolbarDepartmentPage,
-      departmentFilterTotalPages: toolbarDepartmentPagination.totalPages || 1,
-      onDepartmentFilterPageChange: (nextPage) =>
-        setToolbarDepartmentPage(nextPage),
-      onDepartmentFilterOpen: () => setIsToolbarDepartmentFilterOpen(true),
-      onDepartmentFilterChange: (value) =>
-        applyViewState({
-          filters: {
-            ...filters,
-            departmentId: value || "",
-          },
-          page: 1,
-        }),
+      // Do not show department selector on the departments DataGrid.
+      departmentFilterEnabled: false,
     }),
-    [
-      applyViewState,
-      canUseDepartmentSwitcher,
-      currentDepartmentName,
-      filters,
-      isToolbarDepartmentsFetching,
-      toolbarDepartmentOptions,
-      toolbarDepartmentPage,
-      toolbarDepartmentPagination.page,
-      toolbarDepartmentPagination.totalPages,
-    ]
+    [setFilterDialogOpen]
   );
 
   return (
     <Stack spacing={2}>
       <DepartmentsToolbar
-        viewMode={resolvedViewMode}
+        viewMode={effectiveViewMode}
         onViewModeChange={(nextView) => applyViewState({ viewMode: nextView })}
         filterActiveCount={countActiveFilters(filters, includeDeleted)}
         onFilterClick={() => setFilterDialogOpen(true)}
@@ -555,7 +479,6 @@ const DepartmentsPage = () => {
         departmentOptions={filterDepartmentOptions}
         statusOptions={STATUS_OPTIONS}
         managerOptions={managerOptions}
-        canFilterByOrganization={canFilterByOrganization}
         onClear={() => {
           listForm.reset({
             ...DEFAULT_FILTERS,

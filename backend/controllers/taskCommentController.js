@@ -22,12 +22,12 @@ import {
   buildPaginationMeta,
   extractMentionTokens,
 } from "../utils/taskHelpers.js";
-import { createNotificationSafe } from "../services/notificationService.js";
+import { dispatchInAppNotifications } from "../services/notificationDispatchService.js";
+import { emitNotificationCreated } from "../services/notificationRealtimeService.js";
 import {
   emitToDepartment,
   emitToOrganization,
   emitToTask,
-  emitToUser,
 } from "../services/socketService.js";
 
 const toUserSummary = (user) => {
@@ -138,52 +138,6 @@ const resolveMentionUsers = async ({ tokens = [], organizationId, departmentId, 
   });
 
   return resolved.slice(0, 20);
-};
-
-const createNotificationsForUsers = async ({
-  recipients = [],
-  title,
-  message,
-  organizationId,
-  departmentId,
-  entityModel = "TaskComment",
-  entity = null,
-  session,
-}) => {
-  const uniqueRecipientIds = Array.from(
-    new Set(
-      (Array.isArray(recipients) ? recipients : [])
-        .map((id) => normalizeId(id))
-        .filter(Boolean)
-    )
-  );
-
-  await Promise.all(
-    uniqueRecipientIds.map((userId) =>
-      createNotificationSafe({
-        title,
-        message,
-        user: userId,
-        organization: organizationId,
-        department: departmentId,
-        entityModel,
-        entity,
-        session,
-      })
-    )
-  );
-
-  return uniqueRecipientIds;
-};
-
-const emitNotificationEvents = (userIds = [], payload = {}) => {
-  (Array.isArray(userIds) ? userIds : []).forEach((userId) => {
-    emitToUser({
-      userId,
-      event: SOCKET_EVENTS.NOTIFICATION_CREATED,
-      payload,
-    });
-  });
 };
 
 const cascadeDeleteComments = async ({
@@ -570,25 +524,27 @@ export const createTaskComment = asyncHandler(async (req, res, next) => {
         (id) => !mentionRecipientIds.includes(id)
       );
 
-      const notifiedMentionIds = await createNotificationsForUsers({
+      const notifiedMentionIds = await dispatchInAppNotifications({
         recipients: mentionRecipientIds,
+        eventKey: "mention",
         title: "Mentioned in a comment",
         message: `You were mentioned in a comment on: ${task.title}.`,
         organizationId: normalizeId(task.organization),
         departmentId: normalizeId(task.department),
         entityModel: "TaskComment",
-        entity: comment._id,
+        entityId: comment._id,
         session,
       });
 
-      const notifiedGenericIds = await createNotificationsForUsers({
+      const notifiedGenericIds = await dispatchInAppNotifications({
         recipients: genericRecipients,
+        eventKey: "comment",
         title: "New comment",
         message: `A new comment was added to: ${task.title}.`,
         organizationId: normalizeId(task.organization),
         departmentId: normalizeId(task.department),
         entityModel: "TaskComment",
-        entity: comment._id,
+        entityId: comment._id,
         session,
       });
 
@@ -630,7 +586,7 @@ export const createTaskComment = asyncHandler(async (req, res, next) => {
       payload: { taskId: resolvedTaskId },
     });
 
-    emitNotificationEvents(result.notificationRecipients, {
+    emitNotificationCreated(result.notificationRecipients, {
       entityModel: "TaskComment",
       entityId: normalizeId(result.comment._id),
     });
@@ -785,14 +741,15 @@ export const updateTaskComment = asyncHandler(async (req, res, next) => {
       );
 
       const notifiedMentions = newlyAddedMentions.length
-        ? await createNotificationsForUsers({
+        ? await dispatchInAppNotifications({
             recipients: newlyAddedMentions,
+            eventKey: "mention",
             title: "Mentioned in a comment",
             message: `You were mentioned in a comment on: ${task.title}.`,
             organizationId: normalizeId(task.organization),
             departmentId: normalizeId(task.department),
             entityModel: "TaskComment",
-            entity: comment._id,
+            entityId: comment._id,
             session,
           })
         : [];
@@ -827,7 +784,7 @@ export const updateTaskComment = asyncHandler(async (req, res, next) => {
       payload: { taskId: resolvedTaskId },
     });
 
-    emitNotificationEvents(result.notifiedMentions, {
+    emitNotificationCreated(result.notifiedMentions, {
       entityModel: "TaskComment",
       entityId: normalizeId(result.comment._id),
     });
@@ -1172,4 +1129,3 @@ export default {
   deleteTaskComment,
   restoreTaskComment,
 };
-

@@ -25,7 +25,7 @@ import {
   ValidationError,
 } from "../utils/errors.js";
 import { parsePagination, withMongoTransaction } from "../utils/helpers.js";
-import { createNotificationSafe } from "../services/notificationService.js";
+import { dispatchInAppNotifications } from "../services/notificationDispatchService.js";
 import {
   emitToDepartment,
   emitToOrganization,
@@ -167,14 +167,15 @@ const createDepartmentNotification = async ({
   entity = null,
   session = null,
 }) => {
-  await createNotificationSafe({
+  await dispatchInAppNotifications({
+    recipients: [userId],
+    eventKey: "user",
     title,
     message,
-    user: userId,
-    organization: organizationId,
-    department: departmentId,
     entityModel: "Department",
-    entity,
+    entityId: entity,
+    organizationId,
+    departmentId,
     session,
   });
 };

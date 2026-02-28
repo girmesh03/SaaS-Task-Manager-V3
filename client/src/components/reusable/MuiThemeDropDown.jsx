@@ -1,6 +1,7 @@
-import { useState, memo } from "react";
+import { useMemo, useState, memo } from "react";
 import PropTypes from "prop-types";
 import { useColorScheme } from "@mui/material/styles";
+import { useDispatch, useSelector } from "react-redux";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import IconButton from "@mui/material/IconButton";
@@ -8,6 +9,49 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import DarkModeIcon from "@mui/icons-material/DarkModeRounded";
 import LightModeIcon from "@mui/icons-material/LightModeRounded";
+import { toast } from "react-toastify";
+import { useUpdateUserPreferencesMutation } from "../../services/api";
+import { patchCurrentUser, selectCurrentUser } from "../../redux/features";
+import { DEFAULT_USER_PREFERENCES } from "../../utils/constants";
+
+const toPreferenceThemeMode = (muiMode) => {
+  const normalized = String(muiMode || "").trim().toLowerCase();
+  if (normalized === "light") return "LIGHT";
+  if (normalized === "dark") return "DARK";
+  return "SYSTEM";
+};
+
+const toMuiMode = (preferenceMode) => {
+  const normalized = String(preferenceMode || "").trim().toUpperCase();
+  if (normalized === "LIGHT") return "light";
+  if (normalized === "DARK") return "dark";
+  return "system";
+};
+
+const mergePreferences = (preferences) => {
+  const current = preferences && typeof preferences === "object" ? preferences : {};
+
+  return {
+    ...DEFAULT_USER_PREFERENCES,
+    ...current,
+    notifications: {
+      ...DEFAULT_USER_PREFERENCES.notifications,
+      ...(current.notifications || {}),
+      emailEvents: {
+        ...DEFAULT_USER_PREFERENCES.notifications.emailEvents,
+        ...(current.notifications?.emailEvents || {}),
+      },
+      inAppEvents: {
+        ...DEFAULT_USER_PREFERENCES.notifications.inAppEvents,
+        ...(current.notifications?.inAppEvents || {}),
+      },
+    },
+    appearance: {
+      ...DEFAULT_USER_PREFERENCES.appearance,
+      ...(current.appearance || {}),
+    },
+  };
+};
 
 /**
  * Theme mode selector drop-down.
@@ -17,9 +61,18 @@ import LightModeIcon from "@mui/icons-material/LightModeRounded";
  * @throws {never} This component does not throw.
  */
 const MuiThemeDropDown = memo((props) => {
+  const dispatch = useDispatch();
+  const user = useSelector(selectCurrentUser);
+  const userId = user?.id || null;
   const { mode, systemMode, setMode } = useColorScheme();
   const [anchorEl, setAnchorEl] = useState(null);
   const open = Boolean(anchorEl);
+  const [updatePreferences] = useUpdateUserPreferencesMutation();
+
+  const mergedPreferences = useMemo(
+    () => mergePreferences(user?.preferences),
+    [user?.preferences],
+  );
 
   const handleClick = (event) => {
     setAnchorEl(event.currentTarget);
@@ -29,9 +82,43 @@ const MuiThemeDropDown = memo((props) => {
     setAnchorEl(null);
   };
 
-  const handleMode = (targetMode) => () => {
+  const handleMode = (targetMode) => async () => {
     setMode(targetMode);
     handleClose();
+
+    if (!userId) {
+      return;
+    }
+
+    const previousPreferences = mergedPreferences;
+    const nextPreferences = {
+      ...previousPreferences,
+      appearance: {
+        ...previousPreferences.appearance,
+        themeMode: toPreferenceThemeMode(targetMode),
+      },
+    };
+
+    // Optimistically update the auth user so the theme doesn't flicker while the request completes.
+    dispatch(patchCurrentUser({ preferences: nextPreferences }));
+
+    try {
+      const response = await updatePreferences({
+        userId,
+        body: { preferences: { appearance: { themeMode: nextPreferences.appearance.themeMode } } },
+      }).unwrap();
+
+      const savedPreferences = response?.data?.preferences;
+      if (savedPreferences) {
+        dispatch(patchCurrentUser({ preferences: savedPreferences }));
+      }
+    } catch (error) {
+      dispatch(patchCurrentUser({ preferences: previousPreferences }));
+      setMode(toMuiMode(previousPreferences.appearance?.themeMode));
+      toast.error(
+        error?.data?.message || error?.message || "Failed to update theme preference.",
+      );
+    }
   };
 
   // If no mode

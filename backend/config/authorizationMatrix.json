@@ -456,23 +456,26 @@
   "Notification": {
     "read": [
       {
-        "description": "All roles can read notifications in their own department",
+        "description": "All roles can read their own notifications",
         "roles": ["SuperAdmin", "Admin", "Manager", "User"],
-        "scope": "ownOrg.ownDept"
+        "ownership": ["user"],
+        "scope": "ownOrg"
       }
     ],
     "update": [
       {
-        "description": "All roles can update notifications (e.g., mark as read) in their own department",
+        "description": "All roles can update their own notifications (e.g., mark as read)",
         "roles": ["SuperAdmin", "Admin", "Manager", "User"],
-        "scope": "ownOrg.ownDept"
+        "ownership": ["user"],
+        "scope": "ownOrg"
       }
     ],
     "delete": [
       {
-        "description": "SuperAdmins can delete notifications in their own department",
-        "roles": ["SuperAdmin"],
-        "scope": "ownOrg.ownDept"
+        "description": "All roles can delete their own notifications",
+        "roles": ["SuperAdmin", "Admin", "Manager", "User"],
+        "ownership": ["user"],
+        "scope": "ownOrg"
       }
     ]
   }

@@ -2,7 +2,11 @@
  * @file Shared helper utilities for pagination, ids, and response shape.
  */
 import mongoose from "mongoose";
-import { PAGINATION_DEFAULTS } from "./constants.js";
+import {
+  DEFAULT_USER_PREFERENCES,
+  PAGINATION_DEFAULTS,
+  PREFERENCE_NOTIFICATION_EVENT_KEYS,
+} from "./constants.js";
 
 const toInteger = (value, fallback) => {
   const parsed = Number.parseInt(value, 10);
@@ -214,6 +218,137 @@ export const normalizeId = (value) => {
   }
 
   return String(value);
+};
+
+const resolveBooleanPreference = (value, fallback) => {
+  return typeof value === "boolean" ? value : fallback;
+};
+
+/**
+ * Returns a fully-populated notification preferences object for a user.
+ *
+ * @param {unknown} user - User document or plain object.
+ * @returns {{
+ *   browserEnabled: boolean;
+ *   emailEnabled: boolean;
+ *   inAppEnabled: boolean;
+ *   emailEvents: Record<string, boolean>;
+ *   inAppEvents: Record<string, boolean>;
+ * }} Normalized notification preferences.
+ * @throws {never} This helper does not throw.
+ */
+export const getUserNotificationPreferences = (user) => {
+  const defaults = DEFAULT_USER_PREFERENCES.notifications;
+  const notifications =
+    user && typeof user === "object" && user.preferences && user.preferences.notifications
+      ? user.preferences.notifications
+      : {};
+
+  const rawEmailEvents =
+    notifications && typeof notifications === "object" && notifications.emailEvents
+      ? notifications.emailEvents
+      : {};
+  const rawInAppEvents =
+    notifications && typeof notifications === "object" && notifications.inAppEvents
+      ? notifications.inAppEvents
+      : {};
+
+  const emailEvents = Object.fromEntries(
+    PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) => [
+      key,
+      resolveBooleanPreference(rawEmailEvents?.[key], defaults.emailEvents[key]),
+    ])
+  );
+
+  const inAppEvents = Object.fromEntries(
+    PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) => [
+      key,
+      resolveBooleanPreference(rawInAppEvents?.[key], defaults.inAppEvents[key]),
+    ])
+  );
+
+  return {
+    browserEnabled: resolveBooleanPreference(
+      notifications?.browserEnabled,
+      defaults.browserEnabled
+    ),
+    emailEnabled: resolveBooleanPreference(notifications?.emailEnabled, defaults.emailEnabled),
+    inAppEnabled: resolveBooleanPreference(notifications?.inAppEnabled, defaults.inAppEnabled),
+    emailEvents,
+    inAppEvents,
+  };
+};
+
+/**
+ * Returns true when the user allows in-app notifications for the given event key.
+ *
+ * @param {unknown} user - User document or plain object with preferences.
+ * @param {string} eventKey - Preference event key (task|activity|comment|mention|user|material|vendor).
+ * @returns {boolean} True when allowed.
+ * @throws {never} This helper does not throw.
+ */
+export const isInAppNotificationEnabled = (user, eventKey) => {
+  if (!PREFERENCE_NOTIFICATION_EVENT_KEYS.includes(String(eventKey || ""))) {
+    return false;
+  }
+
+  const preferences = getUserNotificationPreferences(user);
+  return Boolean(preferences.inAppEnabled && preferences.inAppEvents[String(eventKey)]);
+};
+
+/**
+ * Returns true when the user allows email notifications for the given event key.
+ *
+ * @param {unknown} user - User document or plain object with preferences.
+ * @param {string} eventKey - Preference event key (task|activity|comment|mention|user|material|vendor).
+ * @returns {boolean} True when allowed.
+ * @throws {never} This helper does not throw.
+ */
+export const isEmailNotificationEnabled = (user, eventKey) => {
+  if (!PREFERENCE_NOTIFICATION_EVENT_KEYS.includes(String(eventKey || ""))) {
+    return false;
+  }
+
+  const preferences = getUserNotificationPreferences(user);
+  return Boolean(preferences.emailEnabled && preferences.emailEvents[String(eventKey)]);
+};
+
+/**
+ * Filters recipient ids based on notification preferences.
+ *
+ * @param {{
+ *   recipients: Array<string | import("mongoose").Types.ObjectId>;
+ *   usersById: Map<string, unknown>;
+ *   eventKey: string;
+ *   channel: "inApp" | "email";
+ * }} options - Filtering options.
+ * @returns {string[]} Normalized recipient ids that should receive notifications.
+ * @throws {never} This helper does not throw.
+ */
+export const filterRecipientsByNotificationPreferences = ({
+  recipients = [],
+  usersById,
+  eventKey,
+  channel,
+}) => {
+  const uniqueRecipientIds = Array.from(
+    new Set(
+      (Array.isArray(recipients) ? recipients : [])
+        .map((id) => normalizeId(id))
+        .filter(Boolean)
+    )
+  );
+
+  const lookup = usersById instanceof Map ? usersById : new Map();
+  const predicate =
+    channel === "email"
+      ? (user) => isEmailNotificationEnabled(user, eventKey)
+      : (user) => isInAppNotificationEnabled(user, eventKey);
+
+  return uniqueRecipientIds.filter((userId) => {
+    const user = lookup.get(userId);
+    return user ? predicate(user) : false;
+  });
 };
 
 /**

@@ -11,6 +11,7 @@ import {
   PERSON_NAME_REGEX,
   PHONE_REGEX,
   PREFERENCE_DATE_FORMATS,
+  PREFERENCE_NOTIFICATION_EVENT_KEYS,
   PREFERENCE_THEME_MODES,
   PREFERENCE_TIME_FORMATS,
   USER_IMMUTABLE_FIELDS,
@@ -314,10 +315,64 @@ export const updateUserPreferencesValidators = [
     .optional()
     .isBoolean()
     .withMessage("inAppEnabled must be a boolean"),
+  body("preferences.notifications.emailEvents")
+    .optional()
+    .isObject()
+    .withMessage("emailEvents must be an object")
+    .bail()
+    .custom((value) => {
+      const invalidKeys = Object.keys(value || {}).filter(
+        (key) => !PREFERENCE_NOTIFICATION_EVENT_KEYS.includes(key)
+      );
+
+      if (invalidKeys.length > 0) {
+        throw new Error(
+          `emailEvents contains invalid keys: ${invalidKeys.join(", ")}`
+        );
+      }
+
+      return true;
+    }),
+  ...PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) =>
+    body(`preferences.notifications.emailEvents.${key}`)
+      .optional()
+      .isBoolean()
+      .withMessage(`${key} must be a boolean`)
+  ),
+  body("preferences.notifications.inAppEvents")
+    .optional()
+    .isObject()
+    .withMessage("inAppEvents must be an object")
+    .bail()
+    .custom((value) => {
+      const invalidKeys = Object.keys(value || {}).filter(
+        (key) => !PREFERENCE_NOTIFICATION_EVENT_KEYS.includes(key)
+      );
+
+      if (invalidKeys.length > 0) {
+        throw new Error(
+          `inAppEvents contains invalid keys: ${invalidKeys.join(", ")}`
+        );
+      }
+
+      return true;
+    }),
+  ...PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) =>
+    body(`preferences.notifications.inAppEvents.${key}`)
+      .optional()
+      .isBoolean()
+      .withMessage(`${key} must be a boolean`)
+  ),
   body("preferences.appearance.themeMode")
     .optional({ values: "falsy" })
     .isIn(PREFERENCE_THEME_MODES)
     .withMessage("themeMode is invalid"),
+  body("preferences.appearance.language")
+    .optional({ values: "falsy" })
+    .isString()
+    .trim()
+    .notEmpty()
+    .withMessage("language must be a non-empty string"),
   body("preferences.appearance.dateFormat")
     .optional({ values: "falsy" })
     .isIn(PREFERENCE_DATE_FORMATS)
@@ -329,7 +384,9 @@ export const updateUserPreferencesValidators = [
   body("preferences.appearance.timezone")
     .optional({ values: "falsy" })
     .isString()
-    .withMessage("timezone must be a string"),
+    .trim()
+    .notEmpty()
+    .withMessage("timezone must be a non-empty string"),
 ];
 
 /**

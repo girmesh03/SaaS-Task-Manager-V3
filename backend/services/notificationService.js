@@ -32,7 +32,20 @@ export const createNotification = async (payload) => {
 /**
  * Returns paginated notifications for a user.
  *
- * @param {{ userId: string; page?: number; limit?: number; includeDeleted?: boolean }} options - List options.
+ * @param {{
+ *   userId: string;
+ *   organizationId?: string | null;
+ *   departmentId?: string | null;
+ *   page?: number;
+ *   limit?: number;
+ *   sortBy?: string;
+ *   sortOrder?: "asc" | "desc";
+ *   includeDeleted?: boolean;
+ *   isRead?: boolean;
+ *   entityModel?: string | null;
+ *   from?: string | null;
+ *   to?: string | null;
+ * }} options - List options.
  * @returns {Promise<{
  *   data: import("mongoose").Document[];
  *   total: number;
@@ -42,12 +55,52 @@ export const createNotification = async (payload) => {
  */
 export const listNotifications = async ({
   userId,
+  organizationId = null,
+  departmentId = null,
   page = 1,
   limit = 20,
+  sortBy = "createdAt",
+  sortOrder = "desc",
   includeDeleted = false,
+  isRead = undefined,
+  entityModel = null,
+  from = null,
+  to = null,
 }) => {
+  /** @type {Record<string, unknown>} */
   const query = { user: userId };
-  const pagination = parsePagination({ page, limit, sortBy: "createdAt", sortOrder: "desc" });
+  if (organizationId) {
+    query.organization = organizationId;
+  }
+  if (departmentId) {
+    query.department = departmentId;
+  }
+
+  if (typeof isRead === "boolean") {
+    query.isRead = isRead;
+  }
+
+  if (entityModel) {
+    query.entityModel = entityModel;
+  }
+
+  if (from || to) {
+    query.createdAt = {};
+    if (from) {
+      query.createdAt.$gte = new Date(from);
+    }
+    if (to) {
+      query.createdAt.$lte = new Date(to);
+    }
+  }
+
+  const pagination = parsePagination({
+    page,
+    limit,
+    sortBy,
+    sortOrder,
+    includeDeleted,
+  });
   const paginationResult = await Notification.paginate(query, {
     ...pagination.paginateOptions,
     customFind: includeDeleted ? "findWithDeleted" : "find",
@@ -86,7 +139,7 @@ export const markNotificationRead = async ({ notificationId, userId }) => {
  */
 export const markAllNotificationsRead = async ({ userId }) => {
   const result = await Notification.updateMany(
-    { user: userId, isRead: false },
+    { user: userId, isRead: false, isDeleted: false },
     { isRead: true }
   );
 
@@ -98,17 +151,32 @@ export const markAllNotificationsRead = async ({ userId }) => {
 /**
  * Soft-deletes a notification.
  *
- * @param {{ notificationId: string; deletedBy?: string | null }} options - Delete options.
+ * @param {{
+ *   notificationId: string;
+ *   userId: string;
+ *   deletedBy?: string | null;
+ *   session?: import("mongoose").ClientSession | null;
+ * }} options - Delete options.
  * @returns {Promise<import("mongoose").Document | null>} Deleted notification.
  * @throws {Error} Throws when persistence fails.
  */
-export const deleteNotification = async ({ notificationId, deletedBy = null }) => {
-  const notification = await Notification.findById(notificationId).withDeleted();
+export const deleteNotification = async ({
+  notificationId,
+  userId,
+  deletedBy = null,
+  session = null,
+}) => {
+  const query = Notification.findOne({ _id: notificationId, user: userId }).withDeleted();
+  if (session) {
+    query.session(session);
+  }
+
+  const notification = await query.exec();
   if (!notification) {
     return null;
   }
 
-  await notification.softDelete(deletedBy);
+  await notification.softDelete(deletedBy, session);
   return notification;
 };
 

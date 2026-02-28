@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import Stack from "@mui/material/Stack";
 import {
   DepartmentDetailsHeader,
@@ -42,6 +42,7 @@ const mapEntityModel = (subTab) => {
  * @throws {never} Component rendering does not throw.
  */
 const DepartmentDetailsPage = () => {
+  const navigate = useNavigate();
   const { departmentId } = useParams();
   const { formatDateTime } = useTimezone();
   const [tab, setTab] = useState(TOP_LEVEL_TABS[0]);
@@ -195,6 +196,18 @@ const DepartmentDetailsPage = () => {
         department={department}
         tab={tab}
         onTabChange={setTab}
+        onPrimaryAction={() => {
+          if (tab === "Members") {
+            navigate("/dashboard/users", {
+              state: { openCreateUser: true, departmentId: department.id || department._id },
+            });
+            return;
+          }
+
+          navigate("/dashboard/tasks", {
+            state: { openCreateTask: true, departmentId: department.id || department._id },
+          });
+        }}
         totalUsers={totalUsers}
         activeTasks={activeTasks}
       />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
@@ -13,7 +13,7 @@ import {
   UserFormDialog,
 } from "../../components/user";
 import { createUsersColumns } from "../../components/columns";
-import { useAuthorization, useTimezone } from "../../hooks";
+import { useAuthorization, useResponsive, useTimezone } from "../../hooks";
 import {
   selectResourceViewState,
   setResourceViewState,
@@ -35,11 +35,13 @@ import {
 import { toastApiError } from "../../utils/errorHandling";
 import {
   capitalizeFirstCharacter,
+  buildSkillPayload,
   countActiveFilters,
+  normalizeSkillLabels,
 } from "../../utils/helpers";
 
 const RESOURCE_KEY = "users";
-const TOOLBAR_DEPARTMENT_LIMIT = 8;
+const TOOLBAR_DEPARTMENT_LIMIT = 50;
 const DEFAULT_FILTERS = {
   role: "",
   status: "",
@@ -111,9 +113,11 @@ const resolveDepartmentId = (department) => {
  * @throws {never} Component rendering does not throw.
  */
 const UsersPage = () => {
+  const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { can, user: authUser } = useAuthorization();
+  const { isMobile } = useResponsive();
   const { formatDateTime } = useTimezone();
   const [toolbarDepartmentPage, setToolbarDepartmentPage] = useState(
     PAGINATION_DEFAULTS.PAGE,
@@ -243,6 +247,27 @@ const UsersPage = () => {
   });
   const userForm = useForm({ defaultValues: DEFAULT_FORM_VALUES });
 
+  useEffect(() => {
+    if (!location.state?.openCreateUser) {
+      return;
+    }
+
+    const preselectedDepartmentId = String(location.state?.departmentId || "");
+
+    setEditingUser(null);
+    userForm.reset({
+      ...DEFAULT_FORM_VALUES,
+      ...(preselectedDepartmentId ? { departmentId: preselectedDepartmentId } : {}),
+    });
+    setProfileSkills([]);
+    setSkillInput("");
+    setUserDialogOpen(true);
+
+    // Clear navigation state so refreshes/back navigation don't re-open the dialog.
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot based on navigation state
+  }, [location.state?.openCreateUser]);
+
   const usersPayload = usersResponse?.data || {};
   const users = usersPayload.users || [];
   const pagination = usersPayload.pagination || {};
@@ -265,9 +290,6 @@ const UsersPage = () => {
   }, [toolbarDepartmentsResponse?.data?.departments]);
   const toolbarDepartmentPagination =
     toolbarDepartmentsResponse?.data?.pagination || {};
-  const currentDepartmentName = capitalizeFirstCharacter(
-    authUser?.departmentName || authUser?.department?.name || "Department"
-  );
 
   const canCreate = can("User", "create");
   const immutableTarget = Boolean(
@@ -312,25 +334,6 @@ const UsersPage = () => {
   }, [toolbarDepartmentsError]);
 
   useEffect(() => {
-    if (!canUseDepartmentSwitcher || filters.departmentIds?.length) {
-      return;
-    }
-
-    const currentDepartmentId = resolveDepartmentId(authUser?.department);
-    if (!currentDepartmentId) {
-      return;
-    }
-
-    applyViewState({
-      filters: {
-        ...filters,
-        departmentIds: [currentDepartmentId],
-      },
-      page: PAGINATION_DEFAULTS.PAGE,
-    });
-  }, [applyViewState, authUser?.department, canUseDepartmentSwitcher, filters]);
-
-  useEffect(() => {
     const nextValues = {
       ...DEFAULT_FILTERS,
       ...filters,
@@ -371,7 +374,7 @@ const UsersPage = () => {
         isHod: Boolean(row.isHod),
         status: row.status || USER_STATUS.ACTIVE,
       });
-      setProfileSkills(Array.isArray(row.skills) ? row.skills : []);
+      setProfileSkills(normalizeSkillLabels(row.skills));
       setSkillInput("");
       setUserDialogOpen(true);
     },
@@ -422,7 +425,7 @@ const UsersPage = () => {
         email: values.email,
         phone: values.phone || undefined,
         status: values.status,
-        skills: profileSkills,
+        skills: buildSkillPayload(profileSkills),
         ...(editingUser && immutableTarget
           ? {}
           : {
@@ -469,7 +472,8 @@ const UsersPage = () => {
     deleteState.isLoading ||
     restoreState.isLoading;
   const resolvedViewMode = viewState.viewMode || VIEW_MODE.GRID;
-  const isGridView = resolvedViewMode === VIEW_MODE.GRID;
+  const effectiveViewMode = isMobile ? VIEW_MODE.LIST : resolvedViewMode;
+  const isGridView = effectiveViewMode === VIEW_MODE.GRID;
   const gridPaginationModel = useMemo(
     () => ({
       page: Math.max((currentPage || PAGINATION_DEFAULTS.PAGE) - 1, 0),
@@ -506,7 +510,6 @@ const UsersPage = () => {
       departmentFilterEnabled: canUseDepartmentSwitcher,
       departmentFilterValue: filters.departmentIds?.[0] || "",
       departmentFilterOptions: toolbarDepartmentOptions,
-      departmentFilterInitialValue: currentDepartmentName,
       departmentFilterLoading: isToolbarDepartmentsFetching,
       departmentFilterPage:
         toolbarDepartmentPagination.page || toolbarDepartmentPage,
@@ -525,7 +528,6 @@ const UsersPage = () => {
     [
       applyViewState,
       canUseDepartmentSwitcher,
-      currentDepartmentName,
       filters,
       isToolbarDepartmentsFetching,
       toolbarDepartmentOptions,
@@ -538,7 +540,7 @@ const UsersPage = () => {
   return (
     <Stack spacing={2}>
       <UsersToolbar
-        viewMode={resolvedViewMode}
+        viewMode={effectiveViewMode}
         onViewModeChange={(nextView) => applyViewState({ viewMode: nextView })}
         filterActiveCount={countActiveFilters(filters, includeDeleted, [
           "includeInactive",

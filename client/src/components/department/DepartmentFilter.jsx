@@ -4,16 +4,29 @@ import Grid from "@mui/material/Grid";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
-import BusinessOutlinedIcon from "@mui/icons-material/BusinessOutlined";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import { Controller } from "react-hook-form";
 import { MuiDialog, MuiSelectAutocomplete, MuiTextField } from "../reusable";
 
 /**
- * Department filter dialog.
+ * Department filter dialog component.
  *
- * @param {object} props - Component props.
+ * @component
+ * @param {{
+ *   open: boolean;
+ *   onClose: () => void;
+ *   listForm: {
+ *     control: import("react-hook-form").Control<Record<string, unknown>>;
+ *     register: import("react-hook-form").UseFormRegister<Record<string, unknown>>;
+ *   };
+ *   canUseDepartmentSwitcher: boolean;
+ *   departmentOptions: Array<Record<string, unknown>>;
+ *   statusOptions: Array<Record<string, unknown>>;
+ *   managerOptions: Array<Record<string, unknown>>;
+ *   onClear: () => void;
+ *   onApply: () => void;
+ * }} props - Component props.
  * @returns {JSX.Element} Department filter dialog.
  * @throws {never} Component rendering does not throw.
  */
@@ -25,7 +38,6 @@ const DepartmentFilter = ({
   departmentOptions,
   statusOptions,
   managerOptions,
-  canFilterByOrganization,
   onClear,
   onApply,
 }) => {
@@ -134,16 +146,6 @@ const DepartmentFilter = ({
 	            reserveHelperTextSpace={false}
 	          />
 	        </Grid>
-	        {canFilterByOrganization ? (
-	          <Grid size={{ xs: 12, md: 6 }}>
-	            <MuiTextField
-	              placeholder="Organization ID"
-	              {...listForm.register("organizationId")}
-	              startAdornment={<BusinessOutlinedIcon fontSize="small" />}
-	              reserveHelperTextSpace={false}
-	            />
-	          </Grid>
-	        ) : null}
 	        <Grid size={{ xs: 12 }}>
 	          <Controller
 	            name="includeDeleted"
@@ -178,7 +180,6 @@ DepartmentFilter.propTypes = {
   departmentOptions: PropTypes.arrayOf(PropTypes.object).isRequired,
   statusOptions: PropTypes.arrayOf(PropTypes.object).isRequired,
   managerOptions: PropTypes.arrayOf(PropTypes.object).isRequired,
-  canFilterByOrganization: PropTypes.bool.isRequired,
   onClear: PropTypes.func.isRequired,
   onApply: PropTypes.func.isRequired,
 };

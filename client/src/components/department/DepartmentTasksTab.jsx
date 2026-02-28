@@ -90,6 +90,8 @@ const DepartmentTasksTab = ({
             rows={tasks}
             columns={taskColumns}
             getRowId={(row) => row.id || row._id}
+            paginationMode="client"
+            sortingMode="client"
             hideFooterPagination
           />
         )
@@ -127,4 +129,3 @@ DepartmentTasksTab.defaultProps = {
 };
 
 export default DepartmentTasksTab;
-

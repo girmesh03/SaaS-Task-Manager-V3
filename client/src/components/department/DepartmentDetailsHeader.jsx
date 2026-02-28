@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import PropTypes from "prop-types";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -21,6 +22,7 @@ const TOP_LEVEL_TABS = ["Overview", "Members", "Tasks"];
  *   department: Record<string, unknown>;
  *   tab: string;
  *   onTabChange: (value: string) => void;
+ *   onPrimaryAction?: () => void;
  *   totalUsers: number;
  *   activeTasks: number;
  * }} props - Component props.
@@ -31,14 +33,29 @@ const DepartmentDetailsHeader = ({
   department,
   tab,
   onTabChange,
+  onPrimaryAction,
   totalUsers,
   activeTasks,
 }) => {
   const { can } = useAuthorization();
+
+  const authorizationTarget = useMemo(
+    () => ({
+      organization: department?.organization?.id || department?.organization || null,
+      department: department?.id || department?._id || null,
+    }),
+    [department],
+  );
+
+  const canCreateMember = can("User", "create", { target: authorizationTarget });
   const canCreateTask =
-    can("Task", "create", { resourceType: TASK_TYPE.PROJECT }) ||
-    can("Task", "create", { resourceType: TASK_TYPE.ASSIGNED }) ||
-    can("Task", "create", { resourceType: TASK_TYPE.ROUTINE });
+    can("Task", "create", { resourceType: TASK_TYPE.PROJECT, target: authorizationTarget }) ||
+    can("Task", "create", { resourceType: TASK_TYPE.ASSIGNED, target: authorizationTarget }) ||
+    can("Task", "create", { resourceType: TASK_TYPE.ROUTINE, target: authorizationTarget });
+
+  const isMembersTab = tab === "Members";
+  const primaryLabel = isMembersTab ? "Add User" : "Add New Task";
+  const primaryDisabled = isMembersTab ? !canCreateMember : !canCreateTask;
 
   return (
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 2.5 } }}>
@@ -90,9 +107,10 @@ const DepartmentDetailsHeader = ({
             size="small"
             variant="contained"
             startIcon={<AddIcon fontSize="small" />}
-            disabled={!canCreateTask}
+            disabled={primaryDisabled}
+            onClick={onPrimaryAction}
           >
-            {tab === "Members" ? "Add User" : "Add New Task"}
+            {primaryLabel}
           </Button>
         </Stack>
 
@@ -115,6 +133,7 @@ DepartmentDetailsHeader.propTypes = {
   department: PropTypes.object.isRequired,
   tab: PropTypes.string.isRequired,
   onTabChange: PropTypes.func.isRequired,
+  onPrimaryAction: PropTypes.func,
   totalUsers: PropTypes.number.isRequired,
   activeTasks: PropTypes.number.isRequired,
 };

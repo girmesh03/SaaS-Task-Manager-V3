@@ -143,6 +143,8 @@ const TaskOverviewTab = ({ task, overview, statusHistoryItems }) => {
                       rows={materialRows}
                       columns={materialColumns}
                       getRowId={(row) => row.id}
+                      paginationMode="client"
+                      sortingMode="client"
                       hideFooterPagination
                     />
                   )}
@@ -287,4 +289,3 @@ TaskOverviewTab.defaultProps = {
 };
 
 export default TaskOverviewTab;
-

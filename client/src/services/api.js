@@ -197,7 +197,6 @@ export const api = createApi({
   baseQuery: baseQueryWithRefresh,
   tagTypes: [
     "Auth",
-    "Organization",
     "User",
     "Department",
     "Task",
@@ -245,15 +244,6 @@ export const api = createApi({
     }),
     changePassword: builder.mutation({
       query: (body) => ({ url: "/auth/change-password", method: "POST", body }),
-    }),
-
-    // Organizations
-    getOrganizations: builder.query({
-      query: (query = {}) => ({
-        url: "/organizations",
-        params: buildListQueryParams(query),
-      }),
-      providesTags: ["Organization"],
     }),
 
     // Users
@@ -728,6 +718,13 @@ export const api = createApi({
       }),
       providesTags: ["Dashboard"],
     }),
+    getDashboardSearch: builder.query({
+      query: ({ q, limit = 5 } = {}) => ({
+        url: "/dashboard/search",
+        params: buildListQueryParams({ q, limit }),
+      }),
+      providesTags: ["Dashboard"],
+    }),
   }),
 });
 
@@ -741,7 +738,6 @@ export const {
   useForgotPasswordMutation,
   useResetPasswordMutation,
   useChangePasswordMutation,
-  useGetOrganizationsQuery,
   useGetUsersQuery,
   useCreateUserMutation,
   useGetUserQuery,
@@ -801,6 +797,7 @@ export const {
   useMarkAllNotificationsReadMutation,
   useDeleteNotificationMutation,
   useGetDashboardOverviewQuery,
+  useGetDashboardSearchQuery,
 } = api;
 
 export default api;

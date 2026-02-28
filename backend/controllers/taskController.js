@@ -44,13 +44,13 @@ import {
   normalizeTags,
   parseCsv,
 } from "../utils/taskHelpers.js";
-import { createNotificationSafe } from "../services/notificationService.js";
+import { dispatchInAppNotifications } from "../services/notificationDispatchService.js";
+import { emitNotificationCreated } from "../services/notificationRealtimeService.js";
 import { applyMaterialInventoryDeltas } from "../services/taskInventoryService.js";
 import {
   emitToDepartment,
   emitToOrganization,
   emitToTask,
-  emitToUser,
 } from "../services/socketService.js";
 
 const toUserSummary = (user) => {
@@ -240,112 +240,6 @@ const resolveMentionUsers = async ({
   });
 
   return resolved.slice(0, 20);
-};
-
-const createNotificationsForUsers = async ({
-  recipients = [],
-  title,
-  message,
-  organizationId,
-  departmentId,
-  entityModel = "Task",
-  entity = null,
-  session,
-}) => {
-  const uniqueRecipientIds = Array.from(
-    new Set(
-      (Array.isArray(recipients) ? recipients : [])
-        .map((id) => normalizeId(id))
-        .filter(Boolean)
-    )
-  );
-
-  await Promise.all(
-    uniqueRecipientIds.map((userId) =>
-      createNotificationSafe({
-        title,
-        message,
-        user: userId,
-        organization: organizationId,
-        department: departmentId,
-        entityModel,
-        entity,
-        session,
-      })
-    )
-  );
-
-  return uniqueRecipientIds;
-};
-
-const emitNotificationEvents = (userIds = [], payload = {}) => {
-  (Array.isArray(userIds) ? userIds : []).forEach((userId) => {
-    emitToUser({
-      userId,
-      event: SOCKET_EVENTS.NOTIFICATION_CREATED,
-      payload,
-    });
-  });
-};
-
-const resolveTaskIdForAttachmentParent = async ({
-  parentModel,
-  parentId,
-  session,
-}) => {
-  if (parentModel === "Task") {
-    return normalizeId(parentId);
-  }
-
-  if (parentModel === "TaskActivity") {
-    const activity = await TaskActivity.findById(parentId)
-      .withDeleted()
-      .select("parent parentModel")
-      .session(session);
-    if (!activity) {
-      return null;
-    }
-
-    if (activity.parentModel === "Task") {
-      return normalizeId(activity.parent);
-    }
-
-    return null;
-  }
-
-  if (parentModel === "TaskComment") {
-    let cursor = await TaskComment.findById(parentId)
-      .withDeleted()
-      .select("parent parentModel")
-      .session(session);
-
-    for (let i = 0; i < 6 && cursor; i += 1) {
-      if (cursor.parentModel === "Task") {
-        return normalizeId(cursor.parent);
-      }
-
-      if (cursor.parentModel === "TaskActivity") {
-        return resolveTaskIdForAttachmentParent({
-          parentModel: "TaskActivity",
-          parentId: cursor.parent,
-          session,
-        });
-      }
-
-      if (cursor.parentModel !== "TaskComment") {
-        return null;
-      }
-
-      cursor = await TaskComment.findById(cursor.parent)
-        .withDeleted()
-        .select("parent parentModel")
-        .session(session);
-    }
-
-    return null;
-  }
-
-  return null;
 };
 
 const loadTaskAttachmentsForFilesTab = async ({ taskId, session }) => {
@@ -782,14 +676,15 @@ export const createTask = asyncHandler(async (req, res, next) => {
         ...watchers.map((user) => normalizeId(user._id)),
       ].filter((id) => id && id !== normalizeId(req.user.id));
 
-      const notificationRecipientIds = await createNotificationsForUsers({
+      const notificationRecipientIds = await dispatchInAppNotifications({
         recipients: notifyRecipients,
+        eventKey: "task",
         title: "Task created",
         message: `${body.title} was created.`,
         organizationId,
         departmentId,
         entityModel: "Task",
-        entity: task._id,
+        entityId: task._id,
         session,
       });
 
@@ -824,7 +719,7 @@ export const createTask = asyncHandler(async (req, res, next) => {
       payload: { taskId },
     });
 
-    emitNotificationEvents(result.notificationRecipientIds, {
+    emitNotificationCreated(result.notificationRecipientIds, {
       entityModel: "Task",
       entityId: taskId,
     });
@@ -1194,28 +1089,35 @@ export const updateTask = asyncHandler(async (req, res, next) => {
         (id) => !previousAssignees.includes(id)
       );
 
-      const recipientIds = await createNotificationsForUsers({
-        recipients: notifyRecipients,
+      const assignmentRecipientIds = newlyAssigned
+        .filter((id) => id && id !== normalizeId(req.user.id));
+
+      const updateRecipients = notifyRecipients.filter(
+        (id) => !assignmentRecipientIds.includes(id)
+      );
+
+      const recipientIds = await dispatchInAppNotifications({
+        recipients: updateRecipients,
+        eventKey: "task",
         title: "Task updated",
         message: `${task.title} was updated.`,
         organizationId,
         departmentId,
         entityModel: "Task",
-        entity: task._id,
+        entityId: task._id,
         session,
       });
 
-      const assignmentRecipientIds = newlyAssigned.length
-        ? await createNotificationsForUsers({
-            recipients: newlyAssigned.filter(
-              (id) => id !== normalizeId(req.user.id)
-            ),
+      const assignmentNotifications = assignmentRecipientIds.length
+        ? await dispatchInAppNotifications({
+            recipients: assignmentRecipientIds,
+            eventKey: "task",
             title: "Task assigned",
             message: `You were assigned to: ${task.title}.`,
             organizationId,
             departmentId,
             entityModel: "Task",
-            entity: task._id,
+            entityId: task._id,
             session,
           })
         : [];
@@ -1231,7 +1133,7 @@ export const updateTask = asyncHandler(async (req, res, next) => {
       return {
         task: populated,
         notificationRecipients: Array.from(
-          new Set([...recipientIds, ...assignmentRecipientIds])
+          new Set([...recipientIds, ...assignmentNotifications])
         ),
       };
     });
@@ -1253,7 +1155,7 @@ export const updateTask = asyncHandler(async (req, res, next) => {
       payload: { taskId: updatedTaskId },
     });
 
-    emitNotificationEvents(result.notificationRecipients, {
+    emitNotificationCreated(result.notificationRecipients, {
       entityModel: "Task",
       entityId: updatedTaskId,
     });

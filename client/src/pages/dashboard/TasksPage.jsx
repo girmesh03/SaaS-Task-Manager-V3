@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
 import Stack from "@mui/material/Stack";
@@ -13,7 +13,7 @@ import {
   TasksListView,
   TasksToolbar,
 } from "../../components/task";
-import { useAuth, useAuthorization, useTimezone } from "../../hooks";
+import { useAuth, useAuthorization, useResponsive, useTimezone } from "../../hooks";
 import {
   selectResourceViewState,
   setResourceViewState,
@@ -94,10 +94,12 @@ const DEFAULT_FORM_VALUES = {
  * @throws {never} This component does not throw.
  */
 const TasksPage = () => {
+  const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { can } = useAuthorization();
   const { user: authUser, userId } = useAuth();
+  const { isMobile } = useResponsive();
   const { formatDateTime } = useTimezone();
 
   const viewState = useSelector(selectResourceViewState(RESOURCE_KEY));
@@ -116,6 +118,8 @@ const TasksPage = () => {
 
   const [tab, setTab] = useState(TASK_TABS[0]);
   const [filterDialogOpen, setFilterDialogOpen] = useState(false);
+  const [isToolbarDepartmentFilterOpen, setIsToolbarDepartmentFilterOpen] =
+    useState(false);
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [taskType, setTaskType] = useState(TASK_TYPE.PROJECT);
   const [editingTaskId, setEditingTaskId] = useState(null);
@@ -138,9 +142,21 @@ const TasksPage = () => {
     [dispatch],
   );
 
-  const showDepartmentFilter = Boolean(
-    authUser?.role === "SuperAdmin" && authUser?.isPlatformOrgUser,
+  const crossDepartmentTarget = useMemo(
+    () => ({
+      organization: authUser?.organization,
+      department: "__cross_department__",
+    }),
+    [authUser?.organization],
   );
+
+  const canUseDepartmentSwitcher = useMemo(() => {
+    if (!authUser) {
+      return false;
+    }
+
+    return can("Department", "read", { target: crossDepartmentTarget });
+  }, [authUser, can, crossDepartmentTarget]);
 
   const createTarget = useMemo(
     () => ({
@@ -196,7 +212,7 @@ const TasksPage = () => {
       ...(Array.isArray(filters.priority) && filters.priority.length
         ? { priority: filters.priority }
         : {}),
-      ...(showDepartmentFilter && filters.departmentId
+      ...(canUseDepartmentSwitcher && filters.departmentId
         ? { departmentId: filters.departmentId }
         : {}),
       ...(filters.assigneeId ? { assigneeId: filters.assigneeId } : {}),
@@ -216,7 +232,7 @@ const TasksPage = () => {
     includeDeleted,
     limit,
     page,
-    showDepartmentFilter,
+    canUseDepartmentSwitcher,
     sortBy,
     sortOrder,
     tab,
@@ -266,7 +282,8 @@ const TasksPage = () => {
   }, [filters, includeDeleted, listForm]);
 
   const resolvedViewMode = viewState.viewMode || VIEW_MODE.GRID;
-  const isGridView = resolvedViewMode === VIEW_MODE.GRID;
+  const effectiveViewMode = isMobile ? VIEW_MODE.LIST : resolvedViewMode;
+  const isGridView = effectiveViewMode === VIEW_MODE.GRID;
   const gridPaginationModel = useMemo(
     () => ({
       page: Math.max((currentPage || PAGINATION_DEFAULTS.PAGE) - 1, 0),
@@ -295,13 +312,6 @@ const TasksPage = () => {
       });
     },
     [applyViewState, limit, page],
-  );
-
-  const toolbarProps = useMemo(
-    () => ({
-      onFilterClick: () => setFilterDialogOpen(true),
-    }),
-    [],
   );
 
   const columns = useMemo(
@@ -346,6 +356,18 @@ const TasksPage = () => {
     taskForm.reset(DEFAULT_FORM_VALUES);
     setTaskDialogOpen(true);
   };
+
+  useEffect(() => {
+    if (!location.state?.openCreateTask) {
+      return;
+    }
+
+    openCreateDialog();
+
+    // Clear navigation state so refreshes/back navigation don't re-open the dialog.
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot based on navigation state
+  }, [location.state?.openCreateTask]);
 
   const closeTaskDialog = () => {
     setTaskDialogOpen(false);
@@ -442,7 +464,9 @@ const TasksPage = () => {
     { page: 1, limit: 100, includeDeleted: false, status: "ACTIVE" },
     { skip: !filterDialogOpen && !taskDialogOpen },
   );
-  const { data: departmentsResponse } = useGetDepartmentsQuery(
+  const shouldLoadDepartments = filterDialogOpen || isToolbarDepartmentFilterOpen;
+  const { data: departmentsResponse, isFetching: isDepartmentsFetching } =
+    useGetDepartmentsQuery(
     {
       page: 1,
       limit: 100,
@@ -450,7 +474,7 @@ const TasksPage = () => {
       sortBy: "name",
       sortOrder: "asc",
     },
-    { skip: !filterDialogOpen || !showDepartmentFilter },
+    { skip: !shouldLoadDepartments || !canUseDepartmentSwitcher },
   );
 
   const userOptions = useMemo(() => {
@@ -472,6 +496,32 @@ const TasksPage = () => {
       label: capitalizeFirstCharacter(entry.name),
     }));
   }, [departmentsResponse]);
+
+  const toolbarProps = useMemo(
+    () => ({
+      onFilterClick: () => setFilterDialogOpen(true),
+      departmentFilterEnabled: canUseDepartmentSwitcher,
+      departmentFilterValue: filters.departmentId || "",
+      departmentFilterOptions: departmentOptions,
+      departmentFilterLoading: isDepartmentsFetching,
+      onDepartmentFilterOpen: () => setIsToolbarDepartmentFilterOpen(true),
+      onDepartmentFilterChange: (value) =>
+        applyViewState({
+          filters: {
+            ...filters,
+            departmentId: value || "",
+          },
+          page: 1,
+        }),
+    }),
+    [
+      applyViewState,
+      canUseDepartmentSwitcher,
+      departmentOptions,
+      filters,
+      isDepartmentsFetching,
+    ],
+  );
 
   const handleSubmitTask = async (values) => {
     try {
@@ -527,7 +577,7 @@ const TasksPage = () => {
           setTab(nextTab);
           applyViewState({ page: 1 });
         }}
-        viewMode={resolvedViewMode}
+        viewMode={effectiveViewMode}
         onViewModeChange={(nextView) => applyViewState({ viewMode: nextView })}
         filterActiveCount={countActiveFilters(filters, includeDeleted)}
         onFilterClick={() => setFilterDialogOpen(true)}
@@ -596,7 +646,7 @@ const TasksPage = () => {
         vendorOptions={vendorOptions}
         materialOptions={materialOptions}
         departmentOptions={departmentOptions}
-        showDepartmentFilter={showDepartmentFilter}
+        showDepartmentFilter={canUseDepartmentSwitcher}
         onClear={() => {
           listForm.reset({
             ...DEFAULT_FILTERS,

@@ -470,8 +470,8 @@
     ],
     "delete": [
       {
-        "description": "SuperAdmins can delete notifications in their own department",
-        "roles": ["SuperAdmin"],
+        "description": "All roles can delete their own notifications",
+        "roles": ["SuperAdmin", "Admin", "Manager", "User"],
         "scope": "ownOrg.ownDept"
       }
     ]

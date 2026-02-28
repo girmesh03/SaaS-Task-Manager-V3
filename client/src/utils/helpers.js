@@ -125,6 +125,58 @@ export const capitalizeFirstCharacter = (value) => {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 };
 
+/**
+ * Normalizes backend/user skill entries into a de-duplicated string list.
+ *
+ * Supports either legacy `string[]` skills or PRD-aligned objects:
+ * `{ skill: string; percentage?: number }`.
+ *
+ * @param {unknown} skills - Candidate skills payload.
+ * @returns {string[]} Normalized skill labels.
+ * @throws {never} This helper does not throw.
+ */
+export const normalizeSkillLabels = (skills) => {
+  const values = Array.isArray(skills) ? skills : [];
+  const seen = new Set();
+  const labels = [];
+
+  values.forEach((entry) => {
+    const label =
+      typeof entry === "string"
+        ? entry
+        : entry && typeof entry === "object"
+          ? entry.skill
+          : "";
+    const normalized = String(label || "").trim();
+    if (!normalized) {
+      return;
+    }
+
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) {
+      return;
+    }
+
+    seen.add(key);
+    labels.push(normalized);
+  });
+
+  return labels;
+};
+
+/**
+ * Builds a PRD-aligned skills payload for backend writes.
+ *
+ * For now, percentages default to 100% until a dedicated proficiency editor is added.
+ *
+ * @param {unknown} skills - Candidate skill labels or entries.
+ * @returns {Array<{ skill: string; percentage: number }>} Normalized payload for API requests.
+ * @throws {never} This helper does not throw.
+ */
+export const buildSkillPayload = (skills) => {
+  return normalizeSkillLabels(skills).map((skill) => ({ skill, percentage: 100 }));
+};
+
 export default {
   hasValue,
   countActiveFilters,
@@ -132,4 +184,6 @@ export default {
   getStoredRoute,
   isSafeRedirectTarget,
   capitalizeFirstCharacter,
+  normalizeSkillLabels,
+  buildSkillPayload,
 };

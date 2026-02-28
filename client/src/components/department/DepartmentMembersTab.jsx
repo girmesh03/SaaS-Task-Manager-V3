@@ -40,6 +40,8 @@ const DepartmentMembersTab = ({ members, isMembersFetching }) => {
           rows={members}
           columns={memberColumns}
           getRowId={(row) => row.id}
+          paginationMode="client"
+          sortingMode="client"
           hideFooterPagination
         />
       )}
@@ -58,4 +60,3 @@ DepartmentMembersTab.defaultProps = {
 };
 
 export default DepartmentMembersTab;
-

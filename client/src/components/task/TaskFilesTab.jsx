@@ -12,7 +12,7 @@ import {
   useDeleteAttachmentMutation,
   useRestoreAttachmentMutation,
 } from "../../services/api";
-import { ATTACHMENT_FILE_TYPES } from "../../utils/constants";
+import { ATTACHMENT_FILE_TYPES, FEATURE_FLAGS } from "../../utils/constants";
 import { uploadFileToCloudinary, isCloudinaryConfigured } from "../../utils/cloudinaryUpload";
 import { toastApiError } from "../../utils/errorHandling";
 
@@ -87,7 +87,11 @@ const TaskFilesTab = ({ taskId, files, isLoading, isTaskDeleted, onRefresh }) =>
   }, [can]);
 
   const uploadsConfigured = isCloudinaryConfigured();
-  const uploadDisabled = !uploadsConfigured || !canUpload || isTaskDeleted;
+  const uploadDisabled =
+    !FEATURE_FLAGS.ATTACHMENT_UPLOAD_ENABLED ||
+    !uploadsConfigured ||
+    !canUpload ||
+    isTaskDeleted;
 
   useEffect(() => {
     const error = createState.error || deleteState.error || restoreState.error;
@@ -95,11 +99,13 @@ const TaskFilesTab = ({ taskId, files, isLoading, isTaskDeleted, onRefresh }) =>
     toastApiError(error);
   }, [createState.error, deleteState.error, restoreState.error]);
 
-  const helperText = !uploadsConfigured
-    ? "Uploads are disabled. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET."
-    : isTaskDeleted
-      ? "Uploads are disabled while the task is deleted."
-      : "SVG, PNG, JPG, or GIF. PDF and DOCX documents supported.";
+  const helperText = !FEATURE_FLAGS.ATTACHMENT_UPLOAD_ENABLED
+    ? "Uploads are disabled for now. Seeded files remain viewable."
+    : !uploadsConfigured
+      ? "Uploads are disabled. Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET."
+      : isTaskDeleted
+        ? "Uploads are disabled while the task is deleted."
+        : "SVG, PNG, JPG, or GIF. PDF and DOCX documents supported.";
 
   const closeConfirmDialog = () => {
     setConfirmState({ open: false, mode: "delete", file: null });

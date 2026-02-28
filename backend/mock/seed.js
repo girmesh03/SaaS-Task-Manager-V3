@@ -262,31 +262,25 @@ const runSeed = async () => {
       const seededResult = await withMongoTransaction(async (session) => {
         const seeded = await upsertOrganizationBlueprint(organizationBlueprint, session);
 
-        if (!seeded.organization?.isPlatformOrg) {
-          const phaseFourSummary = await seedPhaseFourForOrganization({
-            organization: seeded.organization,
-            departments: Array.from(seeded.departmentMap.values()),
-            users: seeded.users,
-            session,
-          });
+        const phaseFourSummary = await seedPhaseFourForOrganization({
+          organization: seeded.organization,
+          departments: Array.from(seeded.departmentMap.values()),
+          users: seeded.users,
+          session,
+        });
 
-          return { seeded, phaseFourSummary };
-        }
-
-        return { seeded, phaseFourSummary: null };
+        return { seeded, phaseFourSummary };
       });
 
       totals.organizations += 1;
 
-      if (seededResult.phaseFourSummary) {
-        totals.vendors += seededResult.phaseFourSummary.vendors;
-        totals.materials += seededResult.phaseFourSummary.materials;
-        totals.tasks += seededResult.phaseFourSummary.tasks;
-        totals.activities += seededResult.phaseFourSummary.activities;
-        totals.comments += seededResult.phaseFourSummary.comments;
-        totals.attachments += seededResult.phaseFourSummary.attachments;
-        totals.notifications += seededResult.phaseFourSummary.notifications;
-      }
+      totals.vendors += seededResult.phaseFourSummary.vendors;
+      totals.materials += seededResult.phaseFourSummary.materials;
+      totals.tasks += seededResult.phaseFourSummary.tasks;
+      totals.activities += seededResult.phaseFourSummary.activities;
+      totals.comments += seededResult.phaseFourSummary.comments;
+      totals.attachments += seededResult.phaseFourSummary.attachments;
+      totals.notifications += seededResult.phaseFourSummary.notifications;
     }
 
     logger.info("Phase 4 development seed completed", totals);

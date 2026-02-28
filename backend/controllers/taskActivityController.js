@@ -13,14 +13,15 @@ import { HTTP_STATUS, SOCKET_EVENTS, TASK_TYPE } from "../utils/constants.js";
 import { ConflictError, NotFoundError, ValidationError } from "../utils/errors.js";
 import { normalizeId, parsePagination, withMongoTransaction } from "../utils/helpers.js";
 import { buildPaginationMeta, computeMaterialQuantityDeltas } from "../utils/taskHelpers.js";
-import { createNotificationSafe } from "../services/notificationService.js";
+import { dispatchInAppNotifications } from "../services/notificationDispatchService.js";
+import { emitNotificationCreated } from "../services/notificationRealtimeService.js";
 import { applyMaterialInventoryDeltas } from "../services/taskInventoryService.js";
 import {
   emitToDepartment,
   emitToOrganization,
   emitToTask,
-  emitToUser,
 } from "../services/socketService.js";
+import { resolveTaskIdForParent } from "../utils/taskParentResolver.js";
 
 const toUserSummary = (user) => {
   const profilePicture = user?.profilePicture || {};
@@ -53,112 +54,6 @@ const toAttachmentSummary = (attachment) => ({
   createdAt: attachment?.createdAt || null,
   isDeleted: Boolean(attachment?.isDeleted),
 });
-
-const resolveTaskIdForParent = async ({ parentModel, parentId, session }) => {
-  if (parentModel === "Task") {
-    return normalizeId(parentId);
-  }
-
-  if (parentModel === "TaskActivity") {
-    const activity = await TaskActivity.findById(parentId)
-      .withDeleted()
-      .select("parent parentModel")
-      .session(session);
-    if (!activity) {
-      return null;
-    }
-
-    if (activity.parentModel === "Task") {
-      return normalizeId(activity.parent);
-    }
-
-    return resolveTaskIdForParent({
-      parentModel: activity.parentModel,
-      parentId: activity.parent,
-      session,
-    });
-  }
-
-  if (parentModel === "TaskComment") {
-    let cursor = await TaskComment.findById(parentId)
-      .withDeleted()
-      .select("parent parentModel")
-      .session(session);
-
-    for (let i = 0; i < 6 && cursor; i += 1) {
-      if (cursor.parentModel === "Task") {
-        return normalizeId(cursor.parent);
-      }
-
-      if (cursor.parentModel === "TaskActivity") {
-        return resolveTaskIdForParent({
-          parentModel: "TaskActivity",
-          parentId: cursor.parent,
-          session,
-        });
-      }
-
-      if (cursor.parentModel !== "TaskComment") {
-        return null;
-      }
-
-      cursor = await TaskComment.findById(cursor.parent)
-        .withDeleted()
-        .select("parent parentModel")
-        .session(session);
-    }
-
-    return null;
-  }
-
-  return null;
-};
-
-const createNotificationsForUsers = async ({
-  recipients = [],
-  title,
-  message,
-  organizationId,
-  departmentId,
-  entityModel = "TaskActivity",
-  entity = null,
-  session,
-}) => {
-  const uniqueRecipientIds = Array.from(
-    new Set(
-      (Array.isArray(recipients) ? recipients : [])
-        .map((id) => normalizeId(id))
-        .filter(Boolean)
-    )
-  );
-
-  await Promise.all(
-    uniqueRecipientIds.map((userId) =>
-      createNotificationSafe({
-        title,
-        message,
-        user: userId,
-        organization: organizationId,
-        department: departmentId,
-        entityModel,
-        entity,
-        session,
-      })
-    )
-  );
-
-  return uniqueRecipientIds;
-};
-
-const emitNotificationEvents = (userIds = [], payload = {}) => {
-  (Array.isArray(userIds) ? userIds : []).forEach((userId) => {
-    emitToUser({
-      userId,
-      event: SOCKET_EVENTS.NOTIFICATION_CREATED,
-      payload,
-    });
-  });
-};
 
 const cascadeDeleteComments = async ({
   seedIds = [],
@@ -507,14 +402,15 @@ export const createTaskActivity = asyncHandler(async (req, res, next) => {
         .map((id) => normalizeId(id))
         .filter((id) => id && id !== actorId);
 
-      const notificationRecipients = await createNotificationsForUsers({
+      const notificationRecipients = await dispatchInAppNotifications({
         recipients,
+        eventKey: "activity",
         title: "New activity",
         message: `A new activity was added to: ${task.title}.`,
         organizationId: normalizeId(task.organization),
         departmentId: normalizeId(task.department),
         entityModel: "TaskActivity",
-        entity: activity._id,
+        entityId: activity._id,
         session,
       });
 
@@ -553,7 +449,7 @@ export const createTaskActivity = asyncHandler(async (req, res, next) => {
       payload: { taskId: resolvedTaskId },
     });
 
-    emitNotificationEvents(result.notificationRecipients, {
+    emitNotificationCreated(result.notificationRecipients, {
       entityModel: "TaskActivity",
       entityId: normalizeId(result.activity._id),
     });

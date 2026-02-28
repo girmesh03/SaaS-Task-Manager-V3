@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import { useForm } from "react-hook-form";
 import Stack from "@mui/material/Stack";
 import { toast } from "react-toastify";
@@ -31,6 +31,24 @@ import {
 } from "../../utils/constants";
 import { toastApiError } from "../../utils/errorHandling";
 
+const resolveInitialTaskTab = (value) => {
+  const normalized = String(value ?? "").trim().toLowerCase();
+
+  if (normalized === "activities") {
+    return "Activities";
+  }
+
+  if (normalized === "comments") {
+    return "Comments";
+  }
+
+  if (normalized === "files") {
+    return "Files";
+  }
+
+  return "Overview";
+};
+
 /**
  * Task details page container (query orchestration + tabs).
  *
@@ -38,11 +56,14 @@ import { toastApiError } from "../../utils/errorHandling";
  * @throws {never} This component does not throw.
  */
 const TaskDetailsPage = () => {
+  const location = useLocation();
   const { taskId } = useParams();
   const { can } = useAuthorization();
   const { formatDateTime } = useTimezone();
 
-  const [tab, setTab] = useState("Overview");
+  const [tab, setTab] = useState(() =>
+    resolveInitialTaskTab(location.state?.initialTaskTab),
+  );
   const [taskDialogOpen, setTaskDialogOpen] = useState(false);
   const [taskType, setTaskType] = useState(TASK_TYPE.PROJECT);
   const [confirmState, setConfirmState] = useState({
@@ -70,6 +91,8 @@ const TaskDetailsPage = () => {
 
   const taskForm = useForm({ defaultValues: DEFAULT_FORM_VALUES });
 
+  const includeDeletedFromNavigation = Boolean(location.state?.includeDeleted);
+
   const {
     data: taskResponse,
     isFetching: isTaskFetching,
@@ -89,7 +112,10 @@ const TaskDetailsPage = () => {
     isFetching: isActivitiesFetching,
     error: activitiesError,
   } = useGetTaskActivitiesQuery(
-    { taskId, query: { page: 1, limit: 50, includeDeleted: false } },
+    {
+      taskId,
+      query: { page: 1, limit: 50, includeDeleted: includeDeletedFromNavigation },
+    },
     { skip: !taskId || !shouldLoadActivity },
   );
 
@@ -348,7 +374,12 @@ const TaskDetailsPage = () => {
         />
       ) : null}
 
-      {tab === "Comments" ? <TaskCommentsTab taskId={task.id} /> : null}
+      {tab === "Comments" ? (
+        <TaskCommentsTab
+          taskId={task.id}
+          includeDeleted={includeDeletedFromNavigation}
+        />
+      ) : null}
 
       {tab === "Files" ? (
         <TaskFilesTab

@@ -123,31 +123,71 @@ const UserOverviewTab = ({ user, overview, timelineItems, canUpdateUser }) => {
             <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
               Skills
             </Typography>
-            {(user.skills || []).length === 0 ? (
+            {(Array.isArray(user.skills) ? user.skills : []).length === 0 ? (
               <Typography variant="body2" color="text.secondary">
                 No skills added yet.
               </Typography>
             ) : (
               <Stack spacing={1}>
-                {(user.skills || []).map((skill) => (
-                  <Stack key={skill} spacing={0.4}>
+                {(Array.isArray(user.skills) ? user.skills : [])
+                  .map((entry) => {
+                    if (!entry) {
+                      return null;
+                    }
+
+                    if (typeof entry === "string") {
+                      return { key: entry, label: entry, percentage: 100 };
+                    }
+
+                    if (typeof entry === "object") {
+                      const label = String(entry.skill || "").trim();
+                      if (!label) {
+                        return null;
+                      }
+
+                      const percentage = Number(entry.percentage ?? 100);
+                      const clampedPercentage = Number.isFinite(percentage)
+                        ? Math.min(Math.max(percentage, 0), 100)
+                        : 100;
+
+                      return {
+                        key: label,
+                        label,
+                        percentage: clampedPercentage,
+                      };
+                    }
+
+                    return null;
+                  })
+                  .filter(Boolean)
+                  .map((skill) => (
+                  <Stack key={skill.key} spacing={0.4}>
                     <Stack direction="row" justifyContent="space-between">
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {skill}
+                        {skill.label}
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
-                        100%
+                        {skill.percentage}%
                       </Typography>
                     </Stack>
                     <Box
                       sx={{
                         height: 6,
                         borderRadius: 999,
-                        bgcolor: "primary.main",
+                        bgcolor: "action.selected",
+                        overflow: "hidden",
                       }}
-                    />
+                    >
+                      <Box
+                        sx={{
+                          height: "100%",
+                          width: `${skill.percentage}%`,
+                          bgcolor: "primary.main",
+                        }}
+                      />
+                    </Box>
                   </Stack>
-                ))}
+                  ))}
               </Stack>
             )}
           </Paper>

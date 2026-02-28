@@ -2,7 +2,7 @@
  * @file Application route map for public and dashboard placeholders.
  */
 import { createBrowserRouter } from "react-router";
-import { RootLayout } from "../components/layout";
+import { RootLayout } from "../components/layouts";
 import { RouteError } from "../components/common";
 import { MuiLoading } from "../components/reusable";
 import ProtectedDashboardLayout from "./ProtectedDashboardLayout";
@@ -78,6 +78,10 @@ const routes = createBrowserRouter([
           {
             path: "users",
             lazy: lazyPage(() => import("../pages/dashboard/UsersPage")),
+          },
+          {
+            path: "users/:userId/settings/:tabNumber",
+            lazy: lazyPage(() => import("../pages/dashboard/UserSettingsPage")),
           },
           {
             path: "users/:userId",

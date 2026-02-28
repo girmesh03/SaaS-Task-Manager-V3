@@ -1,12 +1,19 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import PropTypes from "prop-types";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
+import InputAdornment from "@mui/material/InputAdornment";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
+import ListItemText from "@mui/material/ListItemText";
 import Pagination from "@mui/material/Pagination";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import ClearOutlinedIcon from "@mui/icons-material/ClearOutlined";
 import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
 import FilterListIcon from "@mui/icons-material/FilterList";
@@ -26,7 +33,7 @@ import {
   Toolbar,
   ToolbarButton,
 } from "@mui/x-data-grid";
-import MuiSelectAutocomplete from "./MuiSelectAutocomplete";
+import MuiDialog from "./MuiDialog";
 
 /**
  * DataGrid toolbar slot component using MUI X v8 toolbar primitives.
@@ -46,13 +53,13 @@ const MuiDataGridToolbar = ({
   departmentFilterValue = "",
   departmentFilterOptions = [],
   onDepartmentFilterChange,
-  departmentFilterInitialValue = "",
   departmentFilterLoading = false,
   departmentFilterPage = 1,
   departmentFilterTotalPages = 1,
   onDepartmentFilterPageChange,
   onDepartmentFilterOpen,
   selectedRowCount = 0,
+  exportRowCount = 0,
   csvExportOptions,
   printExportOptions,
   onExportPdf,
@@ -61,23 +68,79 @@ const MuiDataGridToolbar = ({
   showQuickFilter = false,
   quickFilterPlaceholder = "Filter rows",
 }) => {
-  const hasSelectableRows = Number(selectedRowCount || 0) > 0;
-  const [isDepartmentSelectorOpen, setIsDepartmentSelectorOpen] = useState(false);
+  const isBelow768 = useMediaQuery("(max-width:767.95px)");
+  const hasRowsToExport = Number(exportRowCount || 0) > 0;
+  const exportScopeLabel = useMemo(() => {
+    const selected = Number(selectedRowCount || 0);
+    if (selected > 0) {
+      return `${selected} selected`;
+    }
+
+    const total = Number(exportRowCount || 0);
+    return total > 0 ? `${total} rows` : "";
+  }, [exportRowCount, selectedRowCount]);
+
+  const exportCsvTooltip = useMemo(() => {
+    if (!hasRowsToExport || !exportScopeLabel) {
+      return exportCsvLabel;
+    }
+    return `${exportCsvLabel} (${exportScopeLabel})`;
+  }, [exportCsvLabel, exportScopeLabel, hasRowsToExport]);
+
+  const exportPrintTooltip = useMemo(() => {
+    if (!hasRowsToExport || !exportScopeLabel) {
+      return printLabel;
+    }
+    return `${printLabel} (${exportScopeLabel})`;
+  }, [exportScopeLabel, hasRowsToExport, printLabel]);
+
+  const exportPdfTooltip = useMemo(() => {
+    if (!hasRowsToExport || !exportScopeLabel) {
+      return exportPdfLabel;
+    }
+    return `${exportPdfLabel} (${exportScopeLabel})`;
+  }, [exportPdfLabel, exportScopeLabel, hasRowsToExport]);
+  const [departmentDialogOpen, setDepartmentDialogOpen] = useState(false);
+  const [departmentSearch, setDepartmentSearch] = useState("");
+
+  const openDepartmentDialog = useCallback(() => {
+    onDepartmentFilterOpen?.();
+    setDepartmentDialogOpen(true);
+  }, [onDepartmentFilterOpen]);
+
+  const closeDepartmentDialog = useCallback(() => {
+    setDepartmentSearch("");
+    setDepartmentDialogOpen(false);
+  }, []);
+
   const selectedDepartmentLabel = useMemo(() => {
     if (!departmentFilterValue) {
-      return departmentFilterInitialValue || "Select department";
+      return "Select department";
     }
 
     const option = (departmentFilterOptions || []).find(
       (entry) => String(entry.value) === String(departmentFilterValue)
     );
-    return (
-      option?.name ||
-      option?.label ||
-      departmentFilterInitialValue ||
-      "Select department"
-    );
-  }, [departmentFilterInitialValue, departmentFilterOptions, departmentFilterValue]);
+    return option?.name || option?.label || "Select department";
+  }, [departmentFilterOptions, departmentFilterValue]);
+
+  const filteredDepartmentOptions = useMemo(() => {
+    const query = String(departmentSearch || "").trim().toLowerCase();
+    const options = Array.isArray(departmentFilterOptions)
+      ? departmentFilterOptions
+      : [];
+
+    if (!query) {
+      return options;
+    }
+
+    return options.filter((option) => {
+      const label = String(option?.name || option?.label || "")
+        .trim()
+        .toLowerCase();
+      return label.includes(query);
+    });
+  }, [departmentFilterOptions, departmentSearch]);
 
   return (
     <Toolbar>
@@ -95,62 +158,108 @@ const MuiDataGridToolbar = ({
         {startActions}
 
         {departmentFilterEnabled ? (
-          isDepartmentSelectorOpen ? (
-            <Stack
-              direction="row"
-              spacing={1}
-              alignItems="center"
-              sx={{ flexShrink: 0 }}
-            >
-              <MuiSelectAutocomplete
-                value={departmentFilterValue}
-                onOpen={() => onDepartmentFilterOpen?.()}
-                onClose={() => setIsDepartmentSelectorOpen(false)}
-                onChange={(_event, value) => {
-                  onDepartmentFilterChange?.(value || "");
-                }}
-                options={departmentFilterOptions}
-                valueMode="id"
-                placeholder="Select department"
-                isLoading={departmentFilterLoading}
-                fullWidth={false}
-                showSelectionChip={false}
-                sx={{ width: { xs: 190, sm: 250 } }}
-              />
-              {departmentFilterTotalPages > 1 ? (
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={openDepartmentDialog}
+            sx={{
+              minWidth: "auto",
+              px: 1.25,
+              maxWidth: { xs: 180, sm: 260 },
+            }}
+          >
+            {selectedDepartmentLabel}
+          </Button>
+        ) : null}
+
+        <MuiDialog
+          open={departmentDialogOpen}
+          onClose={closeDepartmentDialog}
+          title="Select department"
+          maxWidth="xs"
+          fullWidth
+          fullScreen={isBelow768}
+        >
+          <Stack spacing={1.25}>
+            <TextField
+              value={departmentSearch}
+              onChange={(event) => setDepartmentSearch(event.target.value)}
+              placeholder="Search departments..."
+              size="small"
+              fullWidth
+              autoFocus
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchOutlinedIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <Divider />
+
+            {departmentFilterLoading ? (
+              <Typography variant="body2" color="text.secondary">
+                Loading departments...
+              </Typography>
+            ) : (
+              <List dense disablePadding sx={{ maxHeight: 320, overflowY: "auto" }}>
+                <ListItemButton
+                  selected={!departmentFilterValue}
+                  onClick={() => {
+                    onDepartmentFilterChange?.("");
+                    closeDepartmentDialog();
+                  }}
+                >
+                  <ListItemText
+                    primary="All departments"
+                    secondary="Clear department filter"
+                    primaryTypographyProps={{ variant: "body2", fontWeight: 600 }}
+                    secondaryTypographyProps={{
+                      variant: "caption",
+                      noWrap: true,
+                      color: "text.secondary",
+                    }}
+                  />
+                </ListItemButton>
+
+                {filteredDepartmentOptions.length ? (
+                  filteredDepartmentOptions.map((option) => (
+                    <ListItemButton
+                      key={option.value}
+                      selected={String(option.value) === String(departmentFilterValue)}
+                      onClick={() => {
+                        onDepartmentFilterChange?.(option.value);
+                        closeDepartmentDialog();
+                      }}
+                    >
+                      <ListItemText
+                        primary={option.name || option.label || "Department"}
+                        primaryTypographyProps={{ variant: "body2" }}
+                      />
+                    </ListItemButton>
+                  ))
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }}>
+                    No departments found.
+                  </Typography>
+                )}
+              </List>
+            )}
+
+            {departmentFilterTotalPages > 1 ? (
+              <Stack direction="row" justifyContent="center">
                 <Pagination
                   size="small"
                   page={departmentFilterPage}
                   count={departmentFilterTotalPages}
-                  onChange={(_event, value) =>
-                    onDepartmentFilterPageChange?.(value)
-                  }
-                  sx={{
-                    "& .MuiPagination-ul": {
-                      flexWrap: "nowrap",
-                    },
-                  }}
+                  onChange={(_event, value) => onDepartmentFilterPageChange?.(value)}
                 />
-              ) : null}
-            </Stack>
-          ) : (
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={() => {
-                onDepartmentFilterOpen?.();
-                setIsDepartmentSelectorOpen(true);
-              }}
-              sx={{
-                minWidth: "auto",
-                px: 1.25,
-                maxWidth: { xs: 180, sm: 260 },
-              }}
-            >
-              {selectedDepartmentLabel}
-            </Button>
-          )
-        ) : null}
+              </Stack>
+            ) : null}
+          </Stack>
+        </MuiDialog>
 
         {showQuickFilter ? (
           <QuickFilter debounceMs={250}>
@@ -232,19 +341,19 @@ const MuiDataGridToolbar = ({
 
         <ExportCsv
           options={csvExportOptions}
-          disabled={!hasSelectableRows}
+          disabled={!hasRowsToExport}
           render={(triggerProps) => (
-            <Tooltip title={exportCsvLabel}>
+            <Tooltip title={exportCsvTooltip}>
               <span>
                 <ToolbarButton
                   {...triggerProps}
-                  aria-label={exportCsvLabel}
-                  disabled={!hasSelectableRows}
+                  aria-label={exportCsvTooltip}
+                  disabled={!hasRowsToExport}
                   render={(buttonProps) => (
                     <IconButton
                       {...buttonProps}
                       size="small"
-                      disabled={!hasSelectableRows}
+                      disabled={!hasRowsToExport}
                     >
                       <DownloadOutlinedIcon fontSize="small" />
                     </IconButton>
@@ -257,19 +366,19 @@ const MuiDataGridToolbar = ({
 
         <ExportPrint
           options={printExportOptions}
-          disabled={!hasSelectableRows}
+          disabled={!hasRowsToExport}
           render={(triggerProps) => (
-            <Tooltip title={printLabel}>
+            <Tooltip title={exportPrintTooltip}>
               <span>
                 <ToolbarButton
                   {...triggerProps}
-                  aria-label={printLabel}
-                  disabled={!hasSelectableRows}
+                  aria-label={exportPrintTooltip}
+                  disabled={!hasRowsToExport}
                   render={(buttonProps) => (
                     <IconButton
                       {...buttonProps}
                       size="small"
-                      disabled={!hasSelectableRows}
+                      disabled={!hasRowsToExport}
                     >
                       <PrintOutlinedIcon fontSize="small" />
                     </IconButton>
@@ -280,17 +389,17 @@ const MuiDataGridToolbar = ({
           )}
         />
 
-        <Tooltip title={exportPdfLabel}>
+        <Tooltip title={exportPdfTooltip}>
           <span>
             <ToolbarButton
-              aria-label={exportPdfLabel}
-              disabled={!hasSelectableRows || !onExportPdf}
+              aria-label={exportPdfTooltip}
+              disabled={!hasRowsToExport || !onExportPdf}
               onClick={() => onExportPdf?.()}
               render={(buttonProps) => (
                 <IconButton
                   {...buttonProps}
                   size="small"
-                  disabled={!hasSelectableRows || !onExportPdf}
+                  disabled={!hasRowsToExport || !onExportPdf}
                 >
                   <PictureAsPdfOutlinedIcon fontSize="small" />
                 </IconButton>
@@ -322,13 +431,13 @@ MuiDataGridToolbar.propTypes = {
     })
   ),
   onDepartmentFilterChange: PropTypes.func,
-  departmentFilterInitialValue: PropTypes.string,
   departmentFilterLoading: PropTypes.bool,
   departmentFilterPage: PropTypes.number,
   departmentFilterTotalPages: PropTypes.number,
   onDepartmentFilterPageChange: PropTypes.func,
   onDepartmentFilterOpen: PropTypes.func,
   selectedRowCount: PropTypes.number,
+  exportRowCount: PropTypes.number,
   csvExportOptions: PropTypes.object,
   printExportOptions: PropTypes.object,
   onExportPdf: PropTypes.func,

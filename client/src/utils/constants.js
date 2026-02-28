@@ -130,6 +130,15 @@ export const NOTIFICATION_ENTITY_MODELS = [
 export const PREFERENCE_THEME_MODES = ["LIGHT", "DARK", "SYSTEM"];
 export const PREFERENCE_DATE_FORMATS = ["MDY", "DMY", "YMD"];
 export const PREFERENCE_TIME_FORMATS = ["12H", "24H"];
+export const PREFERENCE_NOTIFICATION_EVENT_KEYS = [
+  "task",
+  "activity",
+  "comment",
+  "mention",
+  "user",
+  "material",
+  "vendor",
+];
 
 export const PERFORMANCE_RANGES = [
   "LAST_7_DAYS",
@@ -451,24 +460,12 @@ export const DEFAULT_USER_PREFERENCES = {
     browserEnabled: false,
     emailEnabled: true,
     inAppEnabled: true,
-    emailEvents: {
-      task: true,
-      activity: true,
-      comment: true,
-      mention: true,
-      user: true,
-      material: true,
-      vendor: true,
-    },
-    inAppEvents: {
-      task: true,
-      activity: true,
-      comment: true,
-      mention: true,
-      user: true,
-      material: true,
-      vendor: true,
-    },
+    emailEvents: Object.fromEntries(
+      PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) => [key, true])
+    ),
+    inAppEvents: Object.fromEntries(
+      PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) => [key, true])
+    ),
   },
   appearance: {
     themeMode: "SYSTEM",
@@ -538,6 +535,13 @@ export const UI_PLACEHOLDERS = {
     "Materials",
     "Vendors",
   ],
+};
+
+/**
+ * Feature flags for staged rollout of incomplete features.
+ */
+export const FEATURE_FLAGS = {
+  ATTACHMENT_UPLOAD_ENABLED: false,
 };
 
 /**

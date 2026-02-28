@@ -130,6 +130,15 @@ export const NOTIFICATION_ENTITY_MODELS = [
 export const PREFERENCE_THEME_MODES = ["LIGHT", "DARK", "SYSTEM"];
 export const PREFERENCE_DATE_FORMATS = ["MDY", "DMY", "YMD"];
 export const PREFERENCE_TIME_FORMATS = ["12H", "24H"];
+export const PREFERENCE_NOTIFICATION_EVENT_KEYS = [
+  "task",
+  "activity",
+  "comment",
+  "mention",
+  "user",
+  "material",
+  "vendor",
+];
 
 export const PERFORMANCE_RANGES = [
   "LAST_7_DAYS",
@@ -333,6 +342,13 @@ export const PAGINATION_DEFAULTS = {
   INCLUDE_DELETED: false,
 };
 
+export const DASHBOARD_SEARCH_LIMITS = {
+  QUERY_MIN_CHARS: 1,
+  QUERY_MAX_CHARS: 100,
+  GROUP_DEFAULT_LIMIT: 5,
+  GROUP_MAX_LIMIT: 10,
+};
+
 export const COOKIE_DEFAULTS = {
   ACCESS_TOKEN_NAME: "accessToken",
   REFRESH_TOKEN_NAME: "refreshToken",
@@ -451,24 +467,12 @@ export const DEFAULT_USER_PREFERENCES = {
     browserEnabled: false,
     emailEnabled: true,
     inAppEnabled: true,
-    emailEvents: {
-      task: true,
-      activity: true,
-      comment: true,
-      mention: true,
-      user: true,
-      material: true,
-      vendor: true,
-    },
-    inAppEvents: {
-      task: true,
-      activity: true,
-      comment: true,
-      mention: true,
-      user: true,
-      material: true,
-      vendor: true,
-    },
+    emailEvents: Object.fromEntries(
+      PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) => [key, true])
+    ),
+    inAppEvents: Object.fromEntries(
+      PREFERENCE_NOTIFICATION_EVENT_KEYS.map((key) => [key, true])
+    ),
   },
   appearance: {
     themeMode: "SYSTEM",

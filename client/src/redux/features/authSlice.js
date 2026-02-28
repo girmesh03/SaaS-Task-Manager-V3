@@ -143,10 +143,30 @@ const authSlice = createSlice({
     setSessionChecked: (state, action) => {
       state.sessionChecked = Boolean(action.payload);
     },
+    patchCurrentUser: (state, action) => {
+      if (!state.user) {
+        return;
+      }
+
+      const patch =
+        action.payload && typeof action.payload === "object" ? action.payload : {};
+
+      const mergedRaw = {
+        ...(state.user.raw && typeof state.user.raw === "object" ? state.user.raw : {}),
+        ...patch,
+      };
+
+      const normalized = normalizeAuthUser(mergedRaw);
+      if (normalized) {
+        state.user = normalized;
+        state.isAuthenticated = true;
+      }
+    },
   },
 });
 
-export const { setCredentials, clearCredentials, setSessionChecked } = authSlice.actions;
+export const { setCredentials, clearCredentials, setSessionChecked, patchCurrentUser } =
+  authSlice.actions;
 
 export const selectCurrentUser = (state) => state.auth.user;
 export const selectIsAuthenticated = (state) => state.auth.isAuthenticated;

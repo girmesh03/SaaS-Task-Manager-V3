@@ -13,6 +13,7 @@ import {
 } from "../models/index.js";
 import {
   DEPARTMENT_STATUS,
+  DEFAULT_USER_PREFERENCES,
   HTTP_STATUS,
   PERFORMANCE_RANGES,
   TASK_STATUS,
@@ -28,7 +29,7 @@ import {
 } from "../utils/errors.js";
 import { parsePagination, withMongoTransaction } from "../utils/helpers.js";
 import { sendWelcomeEmail } from "../services/emailService.js";
-import { createNotificationSafe } from "../services/notificationService.js";
+import { dispatchInAppNotifications } from "../services/notificationDispatchService.js";
 import {
   emitToDepartment,
   emitToOrganization,
@@ -231,14 +232,15 @@ const createLifecycleNotification = async ({
   entity = null,
   session = null,
 }) => {
-  await createNotificationSafe({
+  await dispatchInAppNotifications({
+    recipients: [userId],
+    eventKey: "user",
     title,
     message,
-    user: userId,
-    organization: organizationId,
-    department: departmentId,
     entityModel,
-    entity,
+    entityId: entity,
+    organizationId,
+    departmentId,
     session,
   });
 };
@@ -979,21 +981,39 @@ export const updateUserPreferences = asyncHandler(async (req, res, next) => {
       }
 
       const nextPreferences = body.preferences || {};
+      const currentPreferences =
+        user.preferences?.toObject?.() || user.preferences || {};
+
+      // Deep-merge nested preference subtrees so partial updates never wipe sibling keys
+      // (notably notifications.emailEvents and notifications.inAppEvents).
       user.preferences = {
-        ...(user.preferences?.toObject?.() || user.preferences || {}),
+        ...DEFAULT_USER_PREFERENCES,
+        ...currentPreferences,
         ...nextPreferences,
         notifications: {
-          ...(user.preferences?.notifications || {}),
+          ...DEFAULT_USER_PREFERENCES.notifications,
+          ...(currentPreferences.notifications || {}),
           ...(nextPreferences.notifications || {}),
+          emailEvents: {
+            ...DEFAULT_USER_PREFERENCES.notifications.emailEvents,
+            ...(currentPreferences.notifications?.emailEvents || {}),
+            ...(nextPreferences.notifications?.emailEvents || {}),
+          },
+          inAppEvents: {
+            ...DEFAULT_USER_PREFERENCES.notifications.inAppEvents,
+            ...(currentPreferences.notifications?.inAppEvents || {}),
+            ...(nextPreferences.notifications?.inAppEvents || {}),
+          },
         },
         appearance: {
-          ...(user.preferences?.appearance || {}),
+          ...DEFAULT_USER_PREFERENCES.appearance,
+          ...(currentPreferences.appearance || {}),
           ...(nextPreferences.appearance || {}),
         },
       };
 
       await user.save({ session });
-      return user.preferences;
+      return user.preferences?.toObject?.() || user.preferences;
     });
 
     res.status(HTTP_STATUS.OK).json({

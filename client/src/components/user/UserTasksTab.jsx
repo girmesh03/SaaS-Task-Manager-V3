@@ -63,6 +63,8 @@ const UserTasksTab = ({ tasks, isTasksFetching, taskScope, onTaskScopeChange }) 
           rows={tasks}
           columns={taskColumns}
           getRowId={(row) => row.id || row._id}
+          paginationMode="client"
+          sortingMode="client"
           hideFooterPagination
         />
       )}
@@ -83,4 +85,3 @@ UserTasksTab.defaultProps = {
 };
 
 export default UserTasksTab;
-

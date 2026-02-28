@@ -1,11 +1,11 @@
 /**
  * @file Socket lifecycle hook (Phase 4).
  */
-import { useEffect } from "react";
-import { useDispatch } from "react-redux";
+import { useEffect, useRef } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { api } from "../services/api";
 import { socketEvents, socketService } from "../services";
-import { incrementUnreadCount, resetUnreadCount } from "../redux/features";
+import { incrementUnreadCount, resetUnreadCount, selectCurrentUser } from "../redux/features";
 
 /**
  * Connects Socket.IO when enabled and wires baseline cache invalidation.
@@ -16,6 +16,13 @@ import { incrementUnreadCount, resetUnreadCount } from "../redux/features";
  */
 const useSocket = ({ enabled = true } = {}) => {
   const dispatch = useDispatch();
+  const user = useSelector(selectCurrentUser);
+  const inAppEnabled = user?.preferences?.notifications?.inAppEnabled !== false;
+  const inAppEnabledRef = useRef(inAppEnabled);
+
+  useEffect(() => {
+    inAppEnabledRef.current = inAppEnabled;
+  }, [inAppEnabled]);
 
   useEffect(() => {
     if (!enabled) {
@@ -45,6 +52,10 @@ const useSocket = ({ enabled = true } = {}) => {
     };
 
     const handleNotificationCreated = () => {
+      if (!inAppEnabledRef.current) {
+        return;
+      }
+
       dispatch(incrementUnreadCount(1));
       dispatch(api.util.invalidateTags(["Notification"]));
     };
@@ -65,4 +76,3 @@ const useSocket = ({ enabled = true } = {}) => {
 };
 
 export default useSocket;
-

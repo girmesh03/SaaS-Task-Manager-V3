@@ -62,6 +62,20 @@ const slugify = (value) => {
   return normalizeEmailLocalPart(String(value || "")).slice(0, 24) || "org";
 };
 
+const resolveDepartmentKind = (departmentName) => {
+  const normalized = String(departmentName || "").trim().toLowerCase();
+
+  if (normalized.includes("house")) {
+    return "housekeeping";
+  }
+
+  if (normalized.includes("admin")) {
+    return "administration";
+  }
+
+  return "engineering";
+};
+
 const daysFromNow = (offsetDays) => {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + Number(offsetDays || 0));
@@ -181,10 +195,11 @@ const buildDepartmentMaterials = ({
 }) => {
   const departmentSlug = slugify(departmentName);
 
-  const engineering = !String(departmentName || "").toLowerCase().includes("house");
+  const departmentKind = resolveDepartmentKind(departmentName);
 
-  const templates = engineering
-    ? [
+  const templates =
+    departmentKind === "engineering"
+      ? [
         {
           name: "Circuit Breaker 32A",
           sku: `${departmentSlug.toUpperCase()}-CB-32A`,
@@ -241,7 +256,8 @@ const buildDepartmentMaterials = ({
           description: "20mm PVC pipe used for cold water lines.",
         },
       ]
-    : [
+      : departmentKind === "housekeeping"
+        ? [
         {
           name: "Neutral Floor Cleaner",
           sku: `${departmentSlug.toUpperCase()}-CLEAN-FLR`,
@@ -297,7 +313,64 @@ const buildDepartmentMaterials = ({
           reorderQuantity: 120,
           description: "Large trash bags for room and public area waste.",
         },
-      ];
+        ]
+        : [
+            {
+              name: "A4 Printer Paper (Ream)",
+              sku: `${departmentSlug.toUpperCase()}-PAPER-A4`,
+              unit: "ream",
+              category: "Consumables",
+              price: 380,
+              stockOnHand: 90,
+              lowStockThreshold: 15,
+              reorderQuantity: 40,
+              description: "A4 printer paper for reporting and documentation.",
+            },
+            {
+              name: "Toner Cartridge (Black)",
+              sku: `${departmentSlug.toUpperCase()}-TONER-BLK`,
+              unit: "pcs",
+              category: "Consumables",
+              price: 6500,
+              stockOnHand: 20,
+              lowStockThreshold: 5,
+              reorderQuantity: 10,
+              description: "Black toner cartridge for office printers.",
+            },
+            {
+              name: "Cat6 Patch Cable 5m",
+              sku: `${departmentSlug.toUpperCase()}-CAT6-5M`,
+              unit: "pcs",
+              category: "Hardware",
+              price: 280,
+              stockOnHand: 60,
+              lowStockThreshold: 10,
+              reorderQuantity: 30,
+              description: "Cat6 Ethernet patch cable for network devices.",
+            },
+            {
+              name: "UPS Battery Pack",
+              sku: `${departmentSlug.toUpperCase()}-UPS-BATT`,
+              unit: "pcs",
+              category: "Hardware",
+              price: 9200,
+              stockOnHand: 8,
+              lowStockThreshold: 2,
+              reorderQuantity: 4,
+              description: "Replacement UPS battery pack for backup power units.",
+            },
+            {
+              name: "Security Key (FIDO2)",
+              sku: `${departmentSlug.toUpperCase()}-FIDO2-KEY`,
+              unit: "pcs",
+              category: "Other",
+              price: 2100,
+              stockOnHand: 25,
+              lowStockThreshold: 5,
+              reorderQuantity: 10,
+              description: "Hardware security key for admin account access.",
+            },
+          ];
 
   return templates.map((entry) => ({
     _id: new mongoose.Types.ObjectId(),
@@ -321,9 +394,9 @@ const buildDepartmentMaterials = ({
 };
 
 const buildTaskTemplates = ({ departmentName, vendorIds, materialIds }) => {
-  const engineering = !String(departmentName || "").toLowerCase().includes("house");
+  const departmentKind = resolveDepartmentKind(departmentName);
 
-  if (engineering) {
+  if (departmentKind === "engineering") {
     return {
       project: [
         {
@@ -440,6 +513,128 @@ const buildTaskTemplates = ({ departmentName, vendorIds, materialIds }) => {
           materials: [
             { material: materialIds[1], quantity: 10 },
           ],
+        },
+      ],
+    };
+  }
+
+  if (departmentKind === "administration") {
+    return {
+      project: [
+        {
+          title: "UPS Preventive Maintenance - Server Room",
+          description:
+            "Schedule and complete UPS preventive maintenance for the server room. Verify battery health, runtime estimates, and document results for audit.",
+          tags: ["it", "infrastructure", "compliance"],
+          priority: TASK_PRIORITY.HIGH,
+          status: TASK_STATUS.IN_PROGRESS,
+          vendor: vendorIds[1] || vendorIds[0],
+          startOffsetDays: -3,
+          dueOffsetDays: 7,
+        },
+        {
+          title: "Fire Safety System Inspection - Headquarters",
+          description:
+            "Coordinate quarterly inspection of fire safety systems, confirm certificates are updated, and remediate any findings before the next audit.",
+          tags: ["safety", "audit", "administration"],
+          priority: TASK_PRIORITY.URGENT,
+          status: TASK_STATUS.PENDING,
+          vendor: vendorIds[4] || vendorIds[0],
+          startOffsetDays: -1,
+          dueOffsetDays: 4,
+        },
+        {
+          title: "Office HVAC Maintenance Scheduling",
+          description:
+            "Plan and coordinate HVAC maintenance for office floors, including filter replacement and airflow checks to maintain comfort and uptime.",
+          tags: ["facilities", "hvac", "planning"],
+          priority: TASK_PRIORITY.MEDIUM,
+          status: TASK_STATUS.TODO,
+          vendor: vendorIds[0],
+          startOffsetDays: 0,
+          dueOffsetDays: 10,
+        },
+      ],
+      assigned: [
+        {
+          title: "Review Customer Onboarding Request",
+          description:
+            "Review a new customer onboarding request, validate required organization details, and confirm department/user setup requirements before activation.",
+          tags: ["onboarding", "operations"],
+          priority: TASK_PRIORITY.HIGH,
+          status: TASK_STATUS.IN_PROGRESS,
+          startOffsetDays: -1,
+          dueOffsetDays: 2,
+        },
+        {
+          title: "Update Support Playbook - Escalation Rules",
+          description:
+            "Update escalation rules and response templates in the support playbook. Ensure critical paths and ownership are clearly documented.",
+          tags: ["support", "process"],
+          priority: TASK_PRIORITY.MEDIUM,
+          status: TASK_STATUS.TODO,
+          startOffsetDays: 0,
+          dueOffsetDays: 5,
+        },
+        {
+          title: "Verify Weekly Backup Integrity",
+          description:
+            "Verify backup integrity for the week, document results, and escalate any missing snapshots or integrity failures.",
+          tags: ["backup", "reliability"],
+          priority: TASK_PRIORITY.LOW,
+          status: TASK_STATUS.COMPLETED,
+          startOffsetDays: -5,
+          dueOffsetDays: -4,
+        },
+      ],
+      routine: [
+        {
+          title: "Daily Support Inbox Triage",
+          description:
+            "Triage the support inbox, prioritize urgent requests, and assign tickets to the appropriate owners.",
+          tags: ["support", "daily"],
+          priority: TASK_PRIORITY.MEDIUM,
+          status: TASK_STATUS.IN_PROGRESS,
+          dateOffsetDays: 0,
+          materials: materialIds[0]
+            ? [{ material: materialIds[0], quantity: 1 }]
+            : [],
+        },
+        {
+          title: "Daily Access Request Review",
+          description:
+            "Review pending access requests and ensure approvals follow least-privilege policy.",
+          tags: ["security", "daily"],
+          priority: TASK_PRIORITY.HIGH,
+          status: TASK_STATUS.TODO,
+          dateOffsetDays: 0,
+          materials: materialIds[4]
+            ? [{ material: materialIds[4], quantity: 1 }]
+            : [],
+        },
+        {
+          title: "Weekly Release Notes Draft",
+          description:
+            "Draft weekly release notes for shipped changes and share with stakeholders for review.",
+          tags: ["release", "weekly"],
+          priority: TASK_PRIORITY.MEDIUM,
+          status: TASK_STATUS.PENDING,
+          dateOffsetDays: -2,
+          materials: materialIds[1]
+            ? [{ material: materialIds[1], quantity: 1 }]
+            : [],
+        },
+        {
+          title: "Weekly Asset Inventory Check",
+          description:
+            "Verify the office asset inventory (laptops, keys, network equipment) and update any missing assignment records.",
+          tags: ["inventory", "weekly"],
+          priority: TASK_PRIORITY.LOW,
+          status: TASK_STATUS.TODO,
+          dateOffsetDays: -3,
+          materials: materialIds[2]
+            ? [{ material: materialIds[2], quantity: 2 }]
+            : [],
         },
       ],
     };
@@ -575,8 +770,12 @@ const buildActivitiesForTask = ({
   departmentId,
   users,
   materialIds,
+  departmentKind,
 }) => {
   const createdBy = normalizeId(task.createdBy);
+  const resolvedDepartmentKind = departmentKind || "engineering";
+  const isAdministration = resolvedDepartmentKind === "administration";
+  const isHousekeeping = resolvedDepartmentKind === "housekeeping";
   const manager = pickUserByRole(users, "Manager");
   const assistant = pickUsers({ users, count: 1, exclude: [createdBy] })[0];
 
@@ -629,14 +828,22 @@ const buildActivitiesForTask = ({
   // No materials, no attachments
   buildActivity({
     authorId: activityAuthorId,
-    activity: "Initial inspection completed. Parts and access requirements documented.",
+    activity: isAdministration
+      ? "Initial review completed. Requirements and stakeholders documented."
+      : isHousekeeping
+        ? "Initial walkthrough completed. Supplies and guest-impact constraints documented."
+        : "Initial inspection completed. Parts and access requirements documented.",
     materials: [],
   });
 
   // Single material, no attachments
   buildActivity({
     authorId: anotherAuthorId,
-    activity: "Replaced/used required consumable for the current step.",
+    activity: isAdministration
+      ? "Prepared the required checklist and documentation for the next step."
+      : isHousekeeping
+        ? "Restocked required supplies for the next checkpoint."
+        : "Replaced/used required consumable for the current step.",
     materials: materialIds[0]
       ? [{ material: materialIds[0], quantity: 2 }]
       : [],
@@ -645,17 +852,26 @@ const buildActivitiesForTask = ({
   // Attachments only (video)
   const attachmentsOnlyActivityId = buildActivity({
     authorId: activityAuthorId,
-    activity: "Uploaded a short walkthrough video for reference.",
+    activity: isAdministration
+      ? "Uploaded a short screen recording for reference."
+      : isHousekeeping
+        ? "Uploaded a short quality-check video for reference."
+        : "Uploaded a short walkthrough video for reference.",
     materials: [],
   });
+  const walkthroughFilename = isAdministration
+    ? "screen-recording.mp4"
+    : isHousekeeping
+      ? "quality-check.mp4"
+      : "walkthrough.mp4";
   attachments.push(
     {
       _id: new mongoose.Types.ObjectId(),
       ...buildAttachmentPayload({
-        filename: "walkthrough.mp4",
+        filename: walkthroughFilename,
         fileType: "Video",
         fileSize: 3_600_000,
-        path: `tasks/${slugify(task.title)}/walkthrough.mp4`,
+        path: `tasks/${slugify(task.title)}/${walkthroughFilename}`,
       }),
       parent: attachmentsOnlyActivityId,
       parentModel: "TaskActivity",
@@ -668,7 +884,11 @@ const buildActivitiesForTask = ({
   // Both materials (multiple) and attachments
   const materialsAndAttachmentsActivityId = buildActivity({
     authorId: anotherAuthorId,
-    activity: "Installed replacement parts and validated operation. Attached before/after photo.",
+    activity: isAdministration
+      ? "Updated the latest draft and attached the document for review."
+      : isHousekeeping
+        ? "Completed the checkpoint and attached before/after photos for QA."
+        : "Installed replacement parts and validated operation. Attached before/after photo.",
     materials: materialIds.length >= 3
       ? [
           { material: materialIds[1], quantity: 5 },
@@ -682,10 +902,10 @@ const buildActivitiesForTask = ({
     {
       _id: new mongoose.Types.ObjectId(),
       ...buildAttachmentPayload({
-        filename: "before-after.jpg",
-        fileType: "Image",
-        fileSize: 420_000,
-        path: `tasks/${slugify(task.title)}/before-after.jpg`,
+        filename: isAdministration ? "updated-policy.pdf" : "before-after.jpg",
+        fileType: isAdministration ? "Document" : "Image",
+        fileSize: isAdministration ? 520_000 : 420_000,
+        path: `tasks/${slugify(task.title)}/${isAdministration ? "updated-policy.pdf" : "before-after.jpg"}`,
       }),
       parent: materialsAndAttachmentsActivityId,
       parentModel: "TaskActivity",
@@ -708,9 +928,12 @@ const buildCommentsForTask = ({
   departmentId,
   users,
   taskLevelActivityId,
+  departmentKind,
 }) => {
   const author = pickUsers({ users, count: 1, exclude: [task.createdBy] })[0] || users[0];
   const authorId = normalizeId(author?._id) || normalizeId(task.createdBy);
+  const resolvedDepartmentKind = departmentKind || "engineering";
+  const isAdministration = resolvedDepartmentKind === "administration";
 
   const mentionTargets = pickUsers({ users, count: 2, exclude: [authorId] });
   const singleMention = mentionTargets[0] ? normalizeId(mentionTargets[0]._id) : null;
@@ -797,7 +1020,9 @@ const buildCommentsForTask = ({
   const rootAId = createComment({
     parentModel: "Task",
     parent: task._id,
-    comment: "Please confirm access windows and any guest-impact constraints before we proceed.",
+    comment: isAdministration
+      ? "Please confirm stakeholders and compliance requirements before we proceed."
+      : "Please confirm access windows and any guest-impact constraints before we proceed.",
     createdBy: authorId,
     mentions: [],
     depth: 0,
@@ -808,8 +1033,12 @@ const buildCommentsForTask = ({
     parentModel: "Task",
     parent: task._id,
     comment: singleMention
-      ? `@${mentionTargets[0].firstName} can you coordinate the next steps and confirm the schedule?`
-      : "Can someone coordinate the next steps and confirm the schedule?",
+      ? isAdministration
+        ? `@${mentionTargets[0].firstName} can you confirm the approvals and next steps for this request?`
+        : `@${mentionTargets[0].firstName} can you coordinate the next steps and confirm the schedule?`
+      : isAdministration
+        ? "Can someone confirm the approvals and next steps for this request?"
+        : "Can someone coordinate the next steps and confirm the schedule?",
     createdBy: authorId,
     mentions: singleMention ? [singleMention] : [],
     depth: 0,
@@ -868,8 +1097,17 @@ const buildCommentsForTask = ({
     parentId = createComment({
       parentModel: "TaskComment",
       parent: parentId,
-      comment:
-        depth === 1
+      comment: isAdministration
+        ? depth === 1
+          ? "Confirmed. We'll proceed after sign-off from stakeholders."
+          : depth === 2
+            ? "Please ensure the audit trail is captured in the ticket."
+            : depth === 3
+              ? "Noted. We'll attach the required evidence and approvals."
+              : depth === 4
+                ? "Share the draft for review after the first checkpoint."
+                : "Will do. Final confirmation will be logged once complete."
+        : depth === 1
           ? "Confirmed. We'll do the work during the low-occupancy window."
           : depth === 2
             ? "Please ensure safety signage is placed before starting."
@@ -908,9 +1146,13 @@ const buildTaskAttachmentsAndNotifications = ({
   organizationId,
   departmentId,
   uploaderId,
+  departmentKind,
 }) => {
   const attachments = [];
   const notifications = [];
+  const resolvedDepartmentKind = departmentKind || "engineering";
+  const isAdministration = resolvedDepartmentKind === "administration";
+  const isHousekeeping = resolvedDepartmentKind === "housekeeping";
 
   const watchers = uniqueIds(task.watchers || []);
   const assignees = uniqueIds(task.assignees || []);
@@ -918,20 +1160,50 @@ const buildTaskAttachmentsAndNotifications = ({
     (id) => id && id !== normalizeId(uploaderId),
   );
 
-  const files = [
-    buildAttachmentPayload({
-      filename: "scope-of-work.pdf",
-      fileType: "Document",
-      fileSize: 820_000,
-      path: `tasks/${slugify(task.title)}/scope-of-work.pdf`,
-    }),
-    buildAttachmentPayload({
-      filename: "site-photo.jpg",
-      fileType: "Image",
-      fileSize: 380_000,
-      path: `tasks/${slugify(task.title)}/site-photo.jpg`,
-    }),
-  ];
+  const files = isAdministration
+    ? [
+        buildAttachmentPayload({
+          filename: "request-details.pdf",
+          fileType: "Document",
+          fileSize: 820_000,
+          path: `tasks/${slugify(task.title)}/request-details.pdf`,
+        }),
+        buildAttachmentPayload({
+          filename: "dashboard-screenshot.jpg",
+          fileType: "Image",
+          fileSize: 380_000,
+          path: `tasks/${slugify(task.title)}/dashboard-screenshot.jpg`,
+        }),
+      ]
+    : isHousekeeping
+      ? [
+          buildAttachmentPayload({
+            filename: "service-checklist.pdf",
+            fileType: "Document",
+            fileSize: 760_000,
+            path: `tasks/${slugify(task.title)}/service-checklist.pdf`,
+          }),
+          buildAttachmentPayload({
+            filename: "room-photo.jpg",
+            fileType: "Image",
+            fileSize: 420_000,
+            path: `tasks/${slugify(task.title)}/room-photo.jpg`,
+          }),
+        ]
+      : [
+          buildAttachmentPayload({
+            filename: "scope-of-work.pdf",
+            fileType: "Document",
+            fileSize: 820_000,
+            path: `tasks/${slugify(task.title)}/scope-of-work.pdf`,
+          }),
+          buildAttachmentPayload({
+            filename: "site-photo.jpg",
+            fileType: "Image",
+            fileSize: 380_000,
+            path: `tasks/${slugify(task.title)}/site-photo.jpg`,
+          }),
+        ];
 
   for (const file of files) {
     const attachmentId = new mongoose.Types.ObjectId();
@@ -1040,6 +1312,7 @@ const buildDepartmentTasks = ({
 }) => {
   const organizationId = normalizeId(organization?._id);
   const departmentId = normalizeId(department?._id);
+  const departmentKind = resolveDepartmentKind(department?.name);
 
   const hod = pickHod(users);
   const manager = pickUserByRole(users, "Manager");
@@ -1154,6 +1427,7 @@ const buildDepartmentTasks = ({
       organizationId,
       departmentId,
       uploaderId: createdById,
+      departmentKind,
     });
     attachments.push(...fileArtifacts.attachments);
     notifications.push(...fileArtifacts.notifications);
@@ -1164,6 +1438,7 @@ const buildDepartmentTasks = ({
       departmentId,
       users: usersInDept,
       materialIds,
+      departmentKind,
     });
     activities.push(...activityArtifacts.activities);
     attachments.push(...activityArtifacts.attachments);
@@ -1189,6 +1464,7 @@ const buildDepartmentTasks = ({
       departmentId,
       users: usersInDept,
       taskLevelActivityId: lastActivity?._id || null,
+      departmentKind,
     });
     comments.push(...commentArtifacts.comments);
     attachments.push(...commentArtifacts.attachments);
@@ -1227,6 +1503,7 @@ const buildDepartmentTasks = ({
       organizationId,
       departmentId,
       uploaderId: createdById,
+      departmentKind,
     });
     attachments.push(...fileArtifacts.attachments);
     notifications.push(...fileArtifacts.notifications);
@@ -1237,6 +1514,7 @@ const buildDepartmentTasks = ({
       departmentId,
       users: usersInDept,
       materialIds,
+      departmentKind,
     });
     activities.push(...activityArtifacts.activities);
     attachments.push(...activityArtifacts.attachments);
@@ -1261,6 +1539,7 @@ const buildDepartmentTasks = ({
       departmentId,
       users: usersInDept,
       taskLevelActivityId: lastActivity?._id || null,
+      departmentKind,
     });
     comments.push(...commentArtifacts.comments);
     attachments.push(...commentArtifacts.attachments);
@@ -1310,6 +1589,7 @@ const buildDepartmentTasks = ({
       organizationId,
       departmentId,
       uploaderId: createdById,
+      departmentKind,
     });
     attachments.push(...fileArtifacts.attachments);
     notifications.push(...fileArtifacts.notifications);
@@ -1320,6 +1600,7 @@ const buildDepartmentTasks = ({
       departmentId,
       users: usersInDept,
       taskLevelActivityId: null,
+      departmentKind,
     });
     comments.push(...commentArtifacts.comments);
     attachments.push(...commentArtifacts.attachments);
@@ -1337,7 +1618,7 @@ const buildDepartmentTasks = ({
 };
 
 /**
- * Seeds Phase 4 domain data for a single organization (non-platform).
+ * Seeds Phase 4 domain data for a single organization.
  *
  * @param {{
  *   organization: import("mongoose").Document;

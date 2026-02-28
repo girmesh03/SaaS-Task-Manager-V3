@@ -40,6 +40,7 @@ const TasksToolbar = ({
   canCreate = false,
   onCreate,
 }) => {
+  const isBelow600 = useMediaQuery("(max-width:600px)");
   const isBelow768 = useMediaQuery("(max-width:767.95px)");
   const resolvedViewMode = viewMode || VIEW_MODE.GRID;
   const isGridView = resolvedViewMode === VIEW_MODE.GRID;
@@ -66,20 +67,22 @@ const TasksToolbar = ({
         justifyContent="flex-end"
         sx={{ width: "100%", flexWrap: "wrap" }}
       >
-        <MuiViewToggle
-          value={resolvedViewMode}
-          onChange={(_event, nextView) => {
-            if (!nextView) return;
-            onViewModeChange?.(nextView);
-          }}
-          sx={{
-            "& .MuiToggleButton-root": {
-              minWidth: 34,
-              height: 34,
-              px: 0.75,
-            },
-          }}
-        />
+        {!isBelow600 ? (
+          <MuiViewToggle
+            value={resolvedViewMode}
+            onChange={(_event, nextView) => {
+              if (!nextView) return;
+              onViewModeChange?.(nextView);
+            }}
+            sx={{
+              "& .MuiToggleButton-root": {
+                minWidth: 34,
+                height: 34,
+                px: 0.75,
+              },
+            }}
+          />
+        ) : null}
 
         {!isGridView ? (
           <MuiFilterButton
@@ -138,4 +141,3 @@ TasksToolbar.propTypes = {
 };
 
 export default TasksToolbar;
-

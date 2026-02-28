@@ -101,6 +101,16 @@ const MuiDataGrid = forwardRef(
       }, new Map());
     }, [getRowId, rows]);
 
+    const allRowIds = useMemo(() => {
+      return rows
+        .map((row) => getRowId(row))
+        .filter((rowId) => rowId !== undefined && rowId !== null);
+    }, [getRowId, rows]);
+
+    const selectedVisibleRowIds = useMemo(() => {
+      return selectedRowIds.filter((rowId) => rowLookup.has(String(rowId)));
+    }, [rowLookup, selectedRowIds]);
+
     const exportableColumns = useMemo(() => {
       return columns.filter(
         (column) =>
@@ -112,11 +122,48 @@ const MuiDataGrid = forwardRef(
       );
     }, [columns]);
 
+    const resolvedColumns = useMemo(() => {
+      const input = Array.isArray(columns) ? columns : [];
+
+      return input.map((column) => {
+        const next = { ...(column || {}) };
+
+        // Enforce system-wide column constraints for consistent UX.
+        next.resizable = false;
+
+        if (next.flex === undefined || next.flex === null) {
+          next.flex = next.field === "actions" ? 0.75 : 1;
+        }
+
+        if (next.minWidth === undefined || next.minWidth === null) {
+          next.minWidth =
+            typeof next.width === "number" && Number.isFinite(next.width)
+              ? next.width
+              : 140;
+        }
+
+        if (next.maxWidth === undefined || next.maxWidth === null) {
+          next.maxWidth =
+            typeof next.width === "number" && Number.isFinite(next.width)
+              ? Math.max(next.width, next.minWidth)
+              : 420;
+        }
+
+        if (typeof next.maxWidth === "number" && next.maxWidth < next.minWidth) {
+          next.maxWidth = next.minWidth;
+        }
+
+        return next;
+      });
+    }, [columns]);
+
     const rowsToExport = useMemo(() => {
-      return selectedRowIds.filter(
-        (rowId) => rowId !== undefined && rowId !== null
-      );
-    }, [selectedRowIds]);
+      if (selectedVisibleRowIds.length) {
+        return selectedVisibleRowIds;
+      }
+
+      return allRowIds;
+    }, [allRowIds, selectedVisibleRowIds]);
 
     const handleRowSelectionChange = useCallback(
       (nextModel, details) => {
@@ -214,13 +261,15 @@ const MuiDataGrid = forwardRef(
 
     const resolvedSlotProps = useMemo(() => {
       const toolbarSlotProps = slotProps?.toolbar || {};
-      const selectedIdSet = new Set(rowsToExport);
+      const selectedIdSet = new Set(selectedVisibleRowIds);
+      const exportIdSet = new Set(rowsToExport);
 
       return {
         ...(slotProps || {}),
         toolbar: {
           ...toolbarSlotProps,
-          selectedRowCount: rowsToExport.length,
+          selectedRowCount: selectedVisibleRowIds.length,
+          exportRowCount: rowsToExport.length,
           onExportPdf: handleExportPdf,
           csvExportOptions: {
             ...(toolbarSlotProps.csvExportOptions || {}),
@@ -233,15 +282,25 @@ const MuiDataGrid = forwardRef(
             getRowsToExport: () => rowsToExport,
           },
           selectedRowIds: selectedIdSet,
+          exportRowIds: exportIdSet,
         },
       };
-    }, [exportFileName, handleExportPdf, rowsToExport, slotProps]);
+    }, [
+      exportFileName,
+      handleExportPdf,
+      rowsToExport,
+      selectedVisibleRowIds,
+      slotProps,
+    ]);
+
+    const resolvedRowCount = paginationMode === "server" ? rowCount : undefined;
 
     return (
       <Box
         sx={[
           {
             width: "100%",
+            overflowX: "auto",
             "& .MuiDataGrid-cell": {
               display: "flex",
               alignItems: "center",
@@ -253,6 +312,12 @@ const MuiDataGrid = forwardRef(
             "& .MuiDataGrid-row": {
               alignItems: "center",
             },
+            "& .MuiDataGrid-main": {
+              overflowX: "auto",
+            },
+            "& .MuiDataGrid-virtualScroller": {
+              overflowX: "auto",
+            },
           },
           sx,
         ]}
@@ -261,7 +326,7 @@ const MuiDataGrid = forwardRef(
           ref={ref}
           apiRef={apiRef}
           rows={rows}
-          columns={columns}
+          columns={resolvedColumns}
           loading={loading}
           getRowId={getRowId}
           checkboxSelection={checkboxSelection || enableSelectionExport}
@@ -270,7 +335,7 @@ const MuiDataGrid = forwardRef(
           paginationModel={paginationModel}
           onPaginationModelChange={onPaginationModelChange}
           paginationMode={paginationMode}
-          rowCount={rowCount}
+          rowCount={resolvedRowCount}
           sortModel={sortModel}
           onSortModelChange={onSortModelChange}
           sortingMode={sortingMode}

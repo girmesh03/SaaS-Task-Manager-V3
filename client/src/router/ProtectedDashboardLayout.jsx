@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Navigate, useLocation } from "react-router";
 import { useDispatch } from "react-redux";
-import { DashboardLayout } from "../components/layout";
+import { DashboardLayout } from "../components/layouts";
 import { MuiLoading } from "../components/reusable";
 import { useAuth, useSocket } from "../hooks";
 import { setSessionChecked } from "../redux/features";

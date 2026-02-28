@@ -18,11 +18,14 @@ import { toastApiError } from "../../utils/errorHandling";
 /**
  * Task comments tab (threaded comments + mentions).
  *
- * @param {{ taskId: string }} props - Component props.
+ * @param {{
+ *   taskId: string;
+ *   includeDeleted?: boolean;
+ * }} props - Component props.
  * @returns {JSX.Element} Comments tab.
  * @throws {never} This component does not throw.
  */
-const TaskCommentsTab = ({ taskId }) => {
+const TaskCommentsTab = ({ taskId, includeDeleted = false }) => {
   const { can } = useAuthorization();
   const [confirmState, setConfirmState] = useState({
     open: false,
@@ -35,7 +38,7 @@ const TaskCommentsTab = ({ taskId }) => {
     isFetching: isCommentsFetching,
     error: commentsError,
   } = useGetTaskCommentsQuery(
-    { taskId, query: { page: 1, limit: 50, includeDeleted: false } },
+    { taskId, query: { page: 1, limit: 50, includeDeleted } },
     { skip: !taskId },
   );
 
@@ -184,6 +187,7 @@ const TaskCommentsTab = ({ taskId }) => {
 
 TaskCommentsTab.propTypes = {
   taskId: PropTypes.string.isRequired,
+  includeDeleted: PropTypes.bool,
 };
 
 export default TaskCommentsTab;
